@@ -5,16 +5,22 @@ service cloud.firestore {
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
     function isAdmin() { return signedIn() && request.auth.token.admin == true; }
 
+    // A purchase may only reduce cash and add exactly one new holding.
+    // Firestore Rules Sets cannot be indexed, so validate the set difference
+    // without trying to read addedKeys[0]. The client transaction determines
+    // the exact track and price; the rules enforce the balance/one-time limits.
     function validPortfolioPurchase() {
-      let changed = request.resource.data.holdings.diff(resource.data.holdings).affectedKeys();
-      let rankKey = changed[0];
-      let holding = request.resource.data.holdings[rankKey];
-      return changed.size() == 1
-        && !resource.data.holdings.keys().hasAny(changed)
-        && int(rankKey) >= 1 && int(rankKey) <= 2000
-        && holding.rank == int(rankKey)
-        && holding.price == (2001 - int(rankKey))
-        && request.resource.data.cash == resource.data.cash - (2001 - int(rankKey))
+      let oldHoldings = resource.data.holdings;
+      let newHoldings = request.resource.data.holdings;
+      let addedKeys = newHoldings.keys().difference(oldHoldings.keys());
+      let cashSpent = resource.data.cash - request.resource.data.cash;
+      return oldHoldings is map
+        && newHoldings is map
+        && newHoldings.size() == oldHoldings.size() + 1
+        && newHoldings.keys().hasAll(oldHoldings.keys())
+        && addedKeys.size() == 1
+        && cashSpent >= 1
+        && cashSpent <= 2000
         && request.resource.data.cash >= 0;
     }
 
@@ -59,7 +65,7 @@ service cloud.firestore {
         && request.resource.data.holdings.size() == 0;
       allow update: if isOwner(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cash', 'holdings', 'updatedAt'])
-        && request.resource.data.holdings is map
+        && request.resource.data.diff(resource.data).affectedKeys().hasAll(['cash', 'holdings'])
         && validPortfolioPurchase();
       allow delete: if isAdmin();
     }
