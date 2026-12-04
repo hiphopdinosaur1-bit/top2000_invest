@@ -1,53 +1,29 @@
-# Project status
+# Top2000 Beleggingsspel — projectstatus
 
-## Milestone 1 — Foundation
+## In deze versie
+- React + TypeScript + Vite frontend voor Vercel.
+- Firebase Authentication met e-mailinloglink.
+- Firestore playerprofielen en persoonlijke portfolio's.
+- Optionele profielfoto: lokaal verkleind naar 256px JPEG en als kleine data-URL in het eigen Firestore-profiel opgeslagen. Firebase Storage is hiervoor niet nodig.
+- Markt met de volledige Top 2000-lijst van 2025 (2.000 nummers), zoekfunctie en scrollbare lijst.
+- Aankopen met 10.000 punten startkapitaal, prijs `2001 - notering`, één aankoop per nummer per speler.
+- Firestore-regels controleren dat een speler alleen één nieuw nummer toevoegt, de juiste prijs betaalt en geen negatief saldo krijgt.
 
-Implemented in this package:
-- [x] Vite + React + TypeScript scaffold
-- [x] Firebase client configuration via environment variables
-- [x] Passwordless email-link authentication flow
-- [x] Persistent browser session
-- [x] Player profile keyed by Firebase UID
-- [x] Firestore security rules baseline
-- [x] Top 2000 2025 dataset (2,000 rows)
-- [x] Responsive dark Top 2000 / investment-inspired dashboard shell
-- [ ] Configure Firebase values in Vercel
-- [ ] Add Vercel domain to Firebase Authentication authorized domains
-- [ ] Publish `firestore.rules`
-- [ ] Verify first registration and login on a second device
+## Belangrijk bij installatie
+1. Vervang de bestanden in de GitHub-repository door de inhoud van deze projectmap.
+2. Zet de inhoud van `firestore.rules` in Firebase Console → Firestore Database → Rules en klik op Publish.
+3. Vercel moet de zes bestaande `VITE_FIREBASE_*` environment variables blijven bevatten. Na een codewijziging volgt een nieuwe deployment.
 
-## Milestone 2 — Market
+## Nog niet in deze versie
+- Beheerderdashboard en Excel-upload van een nieuwe Top 2000.
+- Automatische matching en jaarlijkse herwaardering.
+- Markt sluiten/openen op een ingestelde datum.
+- Groepsranglijst en openbare vergelijkingsgrafieken.
+- Verkoop van posities.
+- Eigen mailprovider voor magic links. De huidige loginlink wordt door Firebase verstuurd.
 
-- Search/filter all 2,000 songs
-- Buy one copy of each song per player per edition
-- Price = 2001 - previous-year rank
-- Enforce available balance and market open/closed state
-- Server-side trusted transaction processing (no client-side balance editing)
+## Datamodel
+- `players/{uid}`: displayName, email, optional photoData.
+- `portfolios/{uid}`: cash, holdings-map keyed by old Top 2000 rank.
 
-## Milestone 3 — Multiplayer
-
-- Friends leaderboard
-- Personal wealth chart and annual history
-- Group performance comparison
-
-## Milestone 4 — Admin
-
-- Admin role via Firebase custom claim
-- Excel upload and validation
-- Automatic matching with manual review for ambiguous matches
-- Preview before settlement
-
-## Milestone 5 — Annual cycle
-
-- Close market on configurable date/time
-- Settle positions against new ranking
-- Dropped songs become worth zero
-- Carry portfolio value into next year's available capital
-- Preserve immutable annual history
-
-## Milestone 6 — Polish and testing
-
-- Responsive and accessibility review
-- Multi-user concurrency tests
-- Security rules tests
-- Error states, audit log and backup/export
+De browser toont alleen de eigen portfolio. Firestore Security Rules bewaken de aankoopmutaties.

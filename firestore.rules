@@ -5,19 +5,34 @@ service cloud.firestore {
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
     function isAdmin() { return signedIn() && request.auth.token.admin == true; }
 
+    function validPortfolioPurchase() {
+      let changed = request.resource.data.holdings.diff(resource.data.holdings).affectedKeys();
+      let rankKey = changed[0];
+      let holding = request.resource.data.holdings[rankKey];
+      return changed.size() == 1
+        && !resource.data.holdings.keys().hasAny(changed)
+        && int(rankKey) >= 1 && int(rankKey) <= 2000
+        && holding.rank == int(rankKey)
+        && holding.price == (2001 - int(rankKey))
+        && request.resource.data.cash == resource.data.cash - (2001 - int(rankKey))
+        && request.resource.data.cash >= 0;
+    }
+
     match /players/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['displayName', 'email', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'email', 'photoData', 'createdAt', 'updatedAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.displayName.size() <= 24
-        && request.resource.data.email == request.auth.token.email;
+        && request.resource.data.email == request.auth.token.email
+        && (!('photoData' in request.resource.data) || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000));
       allow update: if isOwner(uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoData', 'updatedAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
-        && request.resource.data.displayName.size() <= 24;
+        && request.resource.data.displayName.size() <= 24
+        && (!('photoData' in request.resource.data) || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000));
       allow delete: if isAdmin();
     }
 
@@ -37,7 +52,16 @@ service cloud.firestore {
 
     match /portfolios/{uid} {
       allow read: if isOwner(uid) || isAdmin();
-      allow write: if isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['cash', 'holdings', 'createdAt', 'updatedAt'])
+        && request.resource.data.cash == 10000
+        && request.resource.data.holdings is map
+        && request.resource.data.holdings.size() == 0;
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cash', 'holdings', 'updatedAt'])
+        && request.resource.data.holdings is map
+        && validPortfolioPurchase();
+      allow delete: if isAdmin();
     }
 
     match /transactions/{transactionId} {

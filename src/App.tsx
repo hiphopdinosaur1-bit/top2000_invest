@@ -1,17 +1,21 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import { doc, onSnapshot } from 'firebase/firestore'
-import { ArrowUpRight, Disc3, Headphones, LogOut, Music2, RadioTower, Search, ShieldCheck, Sparkles, TrendingUp, Wallet } from 'lucide-react'
+import { ArrowUpRight, Camera, Check, Disc3, LogOut, Music2, RadioTower, Search, ShieldCheck, ShoppingCart, Sparkles, Wallet, X } from 'lucide-react'
 import { auth, db, firebaseConfigured, keepSessionOnDevice } from './lib/firebase'
 import { completeLogin, ensurePlayerProfile, isEmailLink, logout, savePlayerName, sendLoginLink } from './lib/auth'
+import { buyTrack, ensurePortfolio, STARTING_CAPITAL } from './lib/game'
+import { compressProfilePhoto, saveProfilePhoto } from './lib/profile'
 import tracks2025 from './data/top2000-2025.json'
-import type { PlayerProfile, Track } from './types'
+import type { Holding, PlayerProfile, Portfolio, Track } from './types'
 
 const tracks = tracks2025 as Track[]
+const money = (value: number) => `${Math.round(value).toLocaleString('nl-NL')} pt`
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<PlayerProfile | null>(null)
+  const [portfolio, setPortfolio] = useState<Portfolio | null>(null)
   const [loading, setLoading] = useState(true)
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
@@ -19,28 +23,42 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [needsName, setNeedsName] = useState(false)
+  const [query, setQuery] = useState('')
+  const [buyingRank, setBuyingRank] = useState<number | null>(null)
+  const [marketNotice, setMarketNotice] = useState('')
+  const [marketError, setMarketError] = useState('')
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const photoInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!auth || !db) { setLoading(false); return }
     void keepSessionOnDevice()
     let profileUnsubscribe: (() => void) | undefined
+    let portfolioUnsubscribe: (() => void) | undefined
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       profileUnsubscribe?.()
+      portfolioUnsubscribe?.()
       profileUnsubscribe = undefined
+      portfolioUnsubscribe = undefined
       setUser(currentUser)
       setProfile(null)
+      setPortfolio(null)
       setNeedsName(false)
-      if (currentUser && db) {
+      if (currentUser) {
         profileUnsubscribe = onSnapshot(doc(db, 'players', currentUser.uid), (snap) => {
           if (snap.exists()) { setProfile(snap.data() as PlayerProfile); setNeedsName(false) }
           else { setProfile(null); setNeedsName(true) }
           setLoading(false)
         }, (e) => { setError(errorMessage(e)); setLoading(false) })
+        portfolioUnsubscribe = onSnapshot(doc(db, 'portfolios', currentUser.uid), (snap) => {
+          if (snap.exists()) setPortfolio(snap.data() as Portfolio)
+          else void ensurePortfolio(currentUser.uid).catch((e) => setError(errorMessage(e)))
+        }, (e) => setError(errorMessage(e)))
       } else {
         setLoading(false)
       }
     })
-    return () => { unsubscribe(); profileUnsubscribe?.() }
+    return () => { unsubscribe(); profileUnsubscribe?.(); portfolioUnsubscribe?.() }
   }, [])
 
   useEffect(() => {
@@ -54,7 +72,17 @@ export default function App() {
     }
   }, [])
 
-  const preview = useMemo(() => tracks.slice(0, 5), [])
+  const filteredTracks = useMemo(() => {
+    const term = query.trim().toLocaleLowerCase('nl-NL')
+    if (!term) return tracks
+    return tracks.filter((track) => `${track.rank} ${track.title} ${track.artist} ${track.year ?? ''}`.toLocaleLowerCase('nl-NL').includes(term))
+  }, [query])
+
+  const holdings = portfolio?.holdings ?? {}
+  const holdingList = Object.values(holdings).sort((a, b) => a.rank - b.rank)
+  const invested = holdingList.reduce((sum, item) => sum + item.price, 0)
+  const cash = portfolio?.cash ?? STARTING_CAPITAL
+  const totalWealth = cash + invested
 
   async function handleSendLink(e: FormEvent) {
     e.preventDefault(); setError(''); setNotice(''); setBusy(true)
@@ -73,9 +101,30 @@ export default function App() {
   async function handleName(e: FormEvent) {
     e.preventDefault(); if (!user) return
     setError(''); setBusy(true)
-    try { await savePlayerName(user, name); await ensurePlayerProfile(user, name); setProfile({ displayName: name.trim(), email: user.email }) ; setNeedsName(false) }
+    try { await savePlayerName(user, name); await ensurePlayerProfile(user, name); await ensurePortfolio(user.uid); setProfile({ displayName: name.trim(), email: user.email }); setNeedsName(false) }
     catch (e) { setError(errorMessage(e)) }
     finally { setBusy(false) }
+  }
+
+  async function handleBuy(track: Track) {
+    if (!user) return
+    setBuyingRank(track.rank); setMarketError(''); setMarketNotice('')
+    try {
+      await buyTrack(user.uid, track)
+      setMarketNotice(`${track.title} van ${track.artist} toegevoegd aan je portfolio.`)
+    } catch (e) { setMarketError(errorMessage(e)) }
+    finally { setBuyingRank(null) }
+  }
+
+  async function handlePhotoChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    if (!file || !user) return
+    setPhotoBusy(true); setError('')
+    try {
+      const photoData = await compressProfilePhoto(file)
+      await saveProfilePhoto(user.uid, photoData)
+    } catch (e) { setError(errorMessage(e)) }
+    finally { setPhotoBusy(false); event.target.value = '' }
   }
 
   if (loading || busy && !user) return <div className="screen-center"><div className="loader"/><span>Even afstemmen op de Top 2000…</span></div>
@@ -96,13 +145,30 @@ export default function App() {
       </div><div className="login-legal">ALLEEN VOOR DE VRIENDENGROEP <span>•</span> GEEN ECHT GELD</div></section>
     </main>
     : needsName ? <main className="setup-wrap"><div className="setup-card"><div className="eyebrow"><Music2 size={15}/> BIJNA KLAAR</div><h1>Hoe mogen we<br/><em>je noemen?</em></h1><p>Deze naam wordt zichtbaar voor de andere spelers op de ranglijst. Je e-mailadres blijft privé.</p><form className="login-form" onSubmit={handleName}><label htmlFor="playername">Spelersnaam</label><input id="playername" value={name} onChange={e => setName(e.target.value)} placeholder="Bijvoorbeeld: VinylViking" minLength={2} maxLength={24} required/><button className="primary-button" disabled={busy}>Account aanmaken <ArrowUpRight size={17}/></button></form>{error && <div className="notice error">{error}</div>}</div></main>
-    : <main className="dashboard"><section className="welcome-row"><div><div className="eyebrow">PERSOONLIJK OVERZICHT</div><h1>Welkom, <em>{profile?.displayName ?? 'speler'}.</em></h1><p className="muted">De muziek staat klaar. Tijd om je portfolio op te bouwen.</p></div><div className="account-chip"><span className="avatar">{(profile?.displayName ?? 'S').slice(0,1).toUpperCase()}</span><span>{profile?.displayName}<small>Spelersaccount</small></span></div></section>
-      <section className="stats-grid"><div className="stat-card main-stat"><div className="stat-label"><Wallet size={16}/> TOTAAL VERMOGEN</div><div className="stat-value">10.000 <small>pt</small></div><div className="stat-foot"><span className="neutral-tag">STARTKAPITAAL</span><span>Seizoen 2025 / 2026</span></div></div><div className="stat-card"><div className="stat-label"><TrendingUp size={16}/> RENDEMENT</div><div className="stat-value">—</div><div className="stat-foot">Wordt berekend na de uitslag</div></div><div className="stat-card"><div className="stat-label"><Disc3 size={16}/> POSITIES</div><div className="stat-value">0 <small>nummers</small></div><div className="stat-foot">Je portfolio is nog leeg</div></div></section>
-      <section className="content-grid"><div className="panel chart-panel"><div className="panel-heading"><div><div className="eyebrow">VERMOGEN DOOR DE JAREN</div><h3>Jouw ontwikkeling</h3></div><span className="period-label">2025 — 2026</span></div><div className="empty-chart"><div className="chart-lines"><i/><i/><i/><i/></div><div className="chart-empty-icon"><TrendingUp size={24}/></div><strong>Hier begint jouw verhaal.</strong><span>Je vermogensgrafiek verschijnt zodra je eerste Top 2000-ronde is verwerkt.</span></div></div><div className="panel others-panel"><div className="eyebrow">DE VRIENDENGROEP</div><h3>Hoe gaat het met anderen?</h3><div className="others-placeholder"><div className="avatar-stack"><span>?</span><span>?</span><span>?</span></div><p>De ranglijst verschijnt zodra de spelers zich hebben aangemeld.</p></div><div className="group-foot"><span>PRIVÉ SPEL</span><span>ALLEEN GENODIGDEN</span></div></div></section>
-      <section className="panel tracks-panel"><div className="panel-heading"><div><div className="eyebrow">DE BASIS VAN HET SPEL</div><h3>De Top 2000 van 2025</h3></div><span className="track-count"><Headphones size={15}/> {tracks.length.toLocaleString('nl-NL')} nummers ingelezen</span></div><div className="track-preview">{preview.map(track => <div className="track-row" key={track.rank}><span className="track-rank">{String(track.rank).padStart(4,'0')}</span><span className="track-disc"><Music2 size={15}/></span><span className="track-name"><strong>{track.title}</strong><small>{track.artist} · {track.year}</small></span><span className="track-price">{track.price.toLocaleString('nl-NL')} <small>pt</small></span></div>)}</div><div className="dataset-note"><span><Search size={14}/> Alle 2.000 nummers zijn opgenomen in de dataset.</span><span>Markt en aankopen volgen in milestone 2.</span></div></section>
+    : <main className="dashboard">
+      <section className="welcome-row"><div><div className="eyebrow">PERSOONLIJK OVERZICHT</div><h1>Welkom, <em>{profile?.displayName ?? 'speler'}.</em></h1><p className="muted">Je markt staat open. Stel je muzikale portfolio samen.</p></div><div className="account-chip profile-chip"><button className="avatar-button" onClick={() => photoInput.current?.click()} title="Profielfoto toevoegen of wijzigen"><Avatar profile={profile}/><span className="camera-badge"><Camera size={12}/></span></button><span>{profile?.displayName}<small>{photoBusy ? 'Foto verwerken…' : 'Profielfoto wijzigen'}</small></span><input ref={photoInput} type="file" accept="image/*" className="visually-hidden" onChange={handlePhotoChange}/></div></section>
+      {error && <div className="notice error global-notice">{error}</div>}
+      <section className="stats-grid"><div className="stat-card main-stat"><div className="stat-label"><Wallet size={16}/> TOTAAL VERMOGEN</div><div className="stat-value">{money(totalWealth).replace(' pt','')} <small>pt</small></div><div className="stat-foot"><span className="neutral-tag">CASH + PORTFOLIO</span><span>Seizoen 2025 / 2026</span></div></div><div className="stat-card"><div className="stat-label"><Wallet size={16}/> VRIJ SALDO</div><div className="stat-value">{money(cash).replace(' pt','')} <small>pt</small></div><div className="stat-foot">Beschikbaar om te beleggen</div></div><div className="stat-card"><div className="stat-label"><Disc3 size={16}/> POSITIES</div><div className="stat-value">{holdingList.length} <small>nummers</small></div><div className="stat-foot">{money(invested)} geïnvesteerd</div></div></section>
+      <section className="market-panel panel" id="markt"><div className="market-title-row"><div><div className="eyebrow"><ShoppingCart size={14}/> DE TOP 2000-MARKT</div><h2>Koop je favorieten.</h2><p className="muted">Kies uit alle 2.000 nummers van de Top 2000 van 2025. De prijs is gebaseerd op de oorspronkelijke notering.</p></div><div className="market-total"><strong>{holdingList.length}</strong><small>in je portfolio</small></div></div>
+        <div className="market-toolbar"><div className="search-box"><Search size={17}/><input aria-label="Zoek in de Top 2000" value={query} onChange={e => setQuery(e.target.value)} placeholder="Zoek op nummer, titel, artiest of jaartal…"/><span>{filteredTracks.length.toLocaleString('nl-NL')} resultaten</span>{query && <button className="clear-search" onClick={() => setQuery('')} aria-label="Zoekopdracht wissen"><X size={15}/></button>}</div><div className="market-hint">Scroll door de lijst om alle nummers te bekijken</div></div>
+        {marketNotice && <div className="notice success market-message"><Check size={15}/>{marketNotice}</div>}{marketError && <div className="notice error market-message">{marketError}</div>}
+        <div className="market-list-head"><span>NOTERING</span><span>NUMMER</span><span>PRIJS</span><span>ACTIE</span></div>
+        <div className="market-list" key={query ? 'filtered' : 'all'}>{filteredTracks.length ? filteredTracks.map(track => {
+          const owned = Boolean(holdings[String(track.rank)])
+          const canAfford = cash >= track.price
+          return <div className={`market-row ${owned ? 'is-owned' : ''}`} key={track.rank}><span className="market-rank">{String(track.rank).padStart(4,'0')}</span><span className="market-track"><strong>{track.title}</strong><small>{track.artist}{track.year ? ` · ${track.year}` : ''}</small></span><span className="market-price">{money(track.price)}</span><span className="market-action">{owned ? <span className="owned-tag"><Check size={13}/> In bezit</span> : <button className="buy-button" onClick={() => void handleBuy(track)} disabled={!canAfford || buyingRank !== null}>{buyingRank === track.rank ? 'Kopen…' : canAfford ? 'Koop' : 'Te duur'}</button>}</span></div>
+        }) : <div className="no-results">Geen nummers gevonden. Probeer een andere zoekterm.</div>}</div>
+        <div className="market-footer"><span>PRIJS = 2001 − NOTERING</span><span>Je kunt ieder nummer één keer per seizoen kopen.</span></div>
+      </section>
+      <section className="panel holdings-panel"><div className="panel-heading"><div><div className="eyebrow">JOUW SELECTIE</div><h3>In je portfolio</h3></div><span className="track-count">{holdingList.length} / 2.000 posities</span></div>{holdingList.length ? <div className="holdings-list">{holdingList.map((holding: Holding) => <div className="track-row" key={holding.rank}><span className="track-rank">{String(holding.rank).padStart(4,'0')}</span><span className="track-disc"><Music2 size={15}/></span><span className="track-name"><strong>{holding.title}</strong><small>{holding.artist} · {holding.year ?? 'Onbekend jaar'}</small></span><span className="track-price">{money(holding.price)}</span></div>)}</div> : <div className="holdings-empty"><Disc3 size={22}/><span>Je portfolio is nog leeg. Koop hierboven je eerste nummer.</span></div>}</section>
       <footer className="app-footer"><span>TOP<span className="brand-accent">2000</span> BELEGGINGSSPEL</span><span>GEEN ECHT GELD · WEL SERIEUZE MUZIEKSMAAK</span></footer>
     </main>}
   </div>
+}
+
+function Avatar({ profile }: { profile: PlayerProfile | null }) {
+  if (profile?.photoData) return <img className="avatar avatar-image" src={profile.photoData} alt="Profielfoto" />
+  return <span className="avatar">{(profile?.displayName ?? 'S').slice(0,1).toUpperCase()}</span>
 }
 
 function errorMessage(error: unknown) {

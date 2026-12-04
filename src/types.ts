@@ -1,2 +1,22 @@
 export type Track = { rank: number; title: string; artist: string; year: number | null; price: number }
-export type PlayerProfile = { displayName: string; email: string | null; createdAt?: unknown; updatedAt?: unknown }
+export type PlayerProfile = {
+  displayName: string
+  email: string | null
+  photoData?: string | null
+  createdAt?: unknown
+  updatedAt?: unknown
+}
+export type Holding = {
+  rank: number
+  title: string
+  artist: string
+  year: number | null
+  price: number
+  boughtAt: number
+}
+export type Portfolio = {
+  cash: number
+  holdings: Record<string, Holding>
+  createdAt?: unknown
+  updatedAt?: unknown
+}
