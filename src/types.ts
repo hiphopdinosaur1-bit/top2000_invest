@@ -19,7 +19,8 @@ export type Portfolio = {
   holdings: Record<string, Holding>
   createdAt?: unknown
   updatedAt?: unknown
-  lastPurchase?: { rankKey: string; rank: number; price: number }
+  lastPurchase?: { rankKey: string; rank: number; price: number; at: number }
+  lastSale?: { rankKey: string; rank: number; price: number; at: number }
 }
 
 export type PublicPlayer = { displayName: string; photoData?: string | null }

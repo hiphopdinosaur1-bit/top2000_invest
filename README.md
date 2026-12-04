@@ -94,3 +94,23 @@ Deze versie voegt toe:
 **Firestore Rules opnieuw publiceren is verplicht.** Gebruik de meegeleverde `firestore.rules`. De regels geven ingelogde spelers leesrechten op `publicProfiles` en `portfolios`; spelers kunnen alleen hun eigen portfolio aanpassen volgens de bestaande aankoopvalidatie.
 
 De getoonde bedragen zijn op dit moment aankoopwaarde. De historische vermogensgrafiek en een echte rendementsranglijst worden pas betrouwbaar nadat de jaarlijkse Excel-import en herwaardering zijn gebouwd. Er wordt dus nog geen rendement gesimuleerd.
+
+## v6 — verkoop en beheerdersdashboard
+
+- Een speler kan eigen posities verkopen vanuit het portfolio. De laatst bekende waarde wordt teruggestort als vrij saldo.
+- Totdat jaarlijkse herwaardering is uitgevoerd, is die laatst bekende waarde gelijk aan de opgeslagen aankoopwaarde. Na fase 5 gebruikt verkoop de actuele herwaardeerde positie.
+- De marktstatus (open/gesloten) en actieve editie worden centraal opgeslagen in `settings/game`.
+- Beheerders kunnen deelnemers blokkeren/deblokkeren. Blokkeren verhindert nieuwe portfolio-transacties; bestaande data blijft staan.
+- Beheerrechten komen uit het bestaan van een document in `admins/{uid}`. Dit document kan alleen via Firebase Console worden aangemaakt/verwijderd.
+
+### Eerste beheerder instellen
+
+1. Open Firebase Console → Authentication → Users.
+2. Zoek je eigen account en kopieer de UID.
+3. Open Firestore Database → Data → Start collection `admins`.
+4. Gebruik je UID als document-ID (niet als veldwaarde).
+5. Voeg een veld `enabled` toe met type boolean en waarde `true`.
+6. Publiceer de nieuwe `firestore.rules` uit deze versie.
+7. Log uit en opnieuw in. De tab **Beheer** verschijnt dan.
+
+Verwijder het document `admins/{uid}` om beheerrechten weer in te trekken. Maak dit document nooit via de webapp aan.

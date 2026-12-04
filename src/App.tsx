@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
-import { collection, doc, onSnapshot } from 'firebase/firestore'
+import { collection, doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { ArrowUpRight, Camera, Check, Disc3, LogOut, Music2, RadioTower, Search, ShieldCheck, ShoppingCart, Sparkles, Users, Wallet, X } from 'lucide-react'
 import { auth, db, firebaseConfigured, keepSessionOnDevice } from './lib/firebase'
 import { completeLogin, ensurePlayerProfile, isEmailLink, logout, savePlayerName, sendLoginLink } from './lib/auth'
-import { buyTrack, ensurePortfolio, STARTING_CAPITAL } from './lib/game'
+import { buyTrack, sellTrack, ensurePortfolio, STARTING_CAPITAL } from './lib/game'
 import { compressProfilePhoto, saveProfilePhoto } from './lib/profile'
 import tracks2025 from './data/top2000-2025.json'
 import type { Holding, PlayerProfile, Portfolio, Track, PublicPlayer, PlayerStanding } from './types'
@@ -24,7 +24,14 @@ export default function App() {
   const [error, setError] = useState('')
   const [needsName, setNeedsName] = useState(false)
   const [query, setQuery] = useState('')
-  const [activeTab, setActiveTab] = useState<'overview' | 'market' | 'players'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'market' | 'players' | 'admin'>('overview')
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [marketOpen, setMarketOpen] = useState(true)
+  const [activeEdition, setActiveEdition] = useState('Top 2000 – 2025')
+  const [adminPlayers, setAdminPlayers] = useState<Array<{uid:string;displayName:string;email:string;isBlocked:boolean}>>([])
+  const [adminTransactions, setAdminTransactions] = useState<Array<{id:string;playerId:string;type:string;rank:number;title:string;artist:string;amount:number;at:number}>>([])
+  const [adminBusy, setAdminBusy] = useState(false)
+  const [sellingRank, setSellingRank] = useState<number | null>(null)
   const [standings, setStandings] = useState<PlayerStanding[]>([])
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerStanding | null>(null)
   const [playersLoading, setPlayersLoading] = useState(false)
@@ -56,7 +63,9 @@ export default function App() {
       setProfile(null)
       setPortfolio(null)
       setNeedsName(false)
+      setIsAdmin(false)
       if (currentUser) {
+        void getDoc(doc(firestore, 'admins', currentUser.uid)).then(s => setIsAdmin(s.exists())).catch(e => setError(errorMessage(e)))
         void ensurePlayerProfile(currentUser).catch((e) => setError(errorMessage(e)))
         setPlayersLoading(true)
         const publicProfiles = new Map<string, PublicPlayer>()
@@ -96,6 +105,18 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    if (!user || !db) return
+    const settingsUnsub = onSnapshot(doc(db, 'settings', 'game'), snap => {
+      if (snap.exists()) { const data = snap.data(); setMarketOpen(data.marketOpen !== false); setActiveEdition(data.activeEdition || 'Top 2000 – 2025') }
+      else { setMarketOpen(true); setActiveEdition('Top 2000 – 2025') }
+    })
+    if (!isAdmin) { setAdminPlayers([]); return () => settingsUnsub() }
+    const playersUnsub = onSnapshot(collection(db, 'players'), snap => setAdminPlayers(snap.docs.map(d => ({ uid:d.id, displayName:d.data().displayName || 'Onbekend', email:d.data().email || '', isBlocked:d.data().isBlocked === true }))))
+    const transactionsUnsub = onSnapshot(collection(db, 'transactions'), snap => setAdminTransactions(snap.docs.map(d => ({ id:d.id, playerId:d.data().playerId, type:d.data().type, rank:d.data().rank, title:d.data().title, artist:d.data().artist, amount:d.data().amount, at:d.data().at })).sort((a,b)=>b.at-a.at).slice(0,30)))
+    return () => { settingsUnsub(); playersUnsub(); transactionsUnsub() }
+  }, [user, isAdmin])
+
+  useEffect(() => {
     if (!isEmailLink()) return
     const stored = window.localStorage.getItem('top2000-email-for-signin')
     if (stored) {
@@ -112,12 +133,13 @@ export default function App() {
     return tracks.filter((track) => `${track.rank} ${track.title} ${track.artist} ${track.year ?? ''}`.toLocaleLowerCase('nl-NL').includes(term))
   }, [query])
 
-  const holdings = portfolio?.holdings ?? {}
-  const holdingList = Object.values(holdings).sort((a, b) => a.rank - b.rank)
+  const holdings: Record<string, Holding> = portfolio?.holdings ?? {}
+  const holdingList: Holding[] = Object.values(holdings).sort((a, b) => a.rank - b.rank)
   const invested = holdingList.reduce((sum, item) => sum + item.price, 0)
   const cash = portfolio?.cash ?? STARTING_CAPITAL
   const totalWealth = cash + invested
-  const selectedHoldings = selectedPlayer ? Object.values(selectedPlayer.portfolio.holdings ?? {}).sort((a, b) => a.rank - b.rank) : []
+  const selectedHoldings: Holding[] = selectedPlayer ? Object.values(selectedPlayer.portfolio.holdings ?? {}) as Holding[] : []
+  selectedHoldings.sort((a, b) => a.rank - b.rank)
   const selectedInvested = selectedHoldings.reduce((sum, item) => sum + item.price, 0)
   const selectedWealth = selectedPlayer ? selectedPlayer.portfolio.cash + selectedInvested : 0
 
@@ -153,6 +175,31 @@ export default function App() {
     finally { setBuyingRank(null) }
   }
 
+  async function handleSell(holding: Holding) {
+    if (!user || !marketOpen) return
+    if (!window.confirm(`Verkoop ${holding.title} van ${holding.artist} voor ${money(holding.price)}?`)) return
+    setSellingRank(holding.rank); setMarketError(''); setMarketNotice('')
+    try { await sellTrack(user.uid, holding); setMarketNotice(`${holding.title} verkocht. ${money(holding.price)} is toegevoegd aan je saldo.`) }
+    catch (e) { setMarketError(errorMessage(e)) }
+    finally { setSellingRank(null) }
+  }
+
+  async function saveGameSettings(next: { marketOpen?: boolean; activeEdition?: string }) {
+    if (!db || !isAdmin) return
+    setAdminBusy(true); setError('')
+    try { await setDoc(doc(db, 'settings', 'game'), { marketOpen, activeEdition, ...next, updatedAt: serverTimestamp(), updatedBy: user?.uid }, { merge: true }); setNotice('Spelinstellingen opgeslagen.') }
+    catch (e) { setError(errorMessage(e)) }
+    finally { setAdminBusy(false) }
+  }
+
+  async function togglePlayerBlock(player: {uid:string;isBlocked:boolean;displayName:string}) {
+    if (!db || !isAdmin) return
+    setAdminBusy(true)
+    try { await updateDoc(doc(db, 'players', player.uid), { isBlocked: !player.isBlocked, updatedAt: serverTimestamp() }); setNotice(`${player.displayName} ${player.isBlocked ? 'weer toegelaten' : 'geblokkeerd'}.`) }
+    catch (e) { setError(errorMessage(e)) }
+    finally { setAdminBusy(false) }
+  }
+
   async function handlePhotoChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     if (!file || !user) return
@@ -169,7 +216,7 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar">
       <a className="brand" href="/" aria-label="Top 2000 startpagina"><span className="brand-mark"><RadioTower size={21}/></span><span>TOP<span className="brand-accent">2000</span><small>BELEGGINGSSPEL</small></span></a>
-      <div className="topbar-right"><span className="season-pill"><span className="live-dot"/> SEIZOEN 2025 / 2026</span>{user && <button className="icon-button" onClick={() => void logout()} title="Uitloggen"><LogOut size={17}/></button>}</div>
+      <div className="topbar-right"><span className="season-pill"><span className={marketOpen ? "live-dot" : "live-dot closed-dot"}/> {activeEdition.toUpperCase()} · {marketOpen ? "MARKT OPEN" : "MARKT GESLOTEN"}</span>{user && <button className="icon-button" onClick={() => void logout()} title="Uitloggen"><LogOut size={17}/></button>}</div>
     </header>
 
     {!firebaseConfigured ? <main className="setup-wrap"><div className="setup-card"><div className="eyebrow"><ShieldCheck size={15}/> TECHNISCHE INSTELLING</div><h1>De basis staat.<br/><em>Firebase moet nog worden gekoppeld.</em></h1><p>De applicatie is klaar om met je Firebase-project te verbinden. Vul de zes Firebase-waarden in bij de omgevingsvariabelen van Vercel. Je vindt ze in Firebase onder Projectinstellingen → Algemeen → Je apps → SDK-configuratie.</p><div className="code-note">VITE_FIREBASE_API_KEY<br/>VITE_FIREBASE_AUTH_DOMAIN<br/>VITE_FIREBASE_PROJECT_ID<br/>VITE_FIREBASE_STORAGE_BUCKET<br/>VITE_FIREBASE_MESSAGING_SENDER_ID<br/>VITE_FIREBASE_APP_ID</div><p className="muted">Gebruik de waarden uit de Firebase Web SDK-configuratie. Geen service-accountbestand of private key.</p></div></main>
@@ -183,31 +230,31 @@ export default function App() {
     </main>
     : needsName ? <main className="setup-wrap"><div className="setup-card"><div className="eyebrow"><Music2 size={15}/> BIJNA KLAAR</div><h1>Hoe mogen we<br/><em>je noemen?</em></h1><p>Deze naam wordt zichtbaar voor de andere spelers op de ranglijst. Je e-mailadres blijft privé.</p><form className="login-form" onSubmit={handleName}><label htmlFor="playername">Spelersnaam</label><input id="playername" value={name} onChange={e => setName(e.target.value)} placeholder="Bijvoorbeeld: VinylViking" minLength={2} maxLength={24} required/><button className="primary-button" disabled={busy}>Account aanmaken <ArrowUpRight size={17}/></button></form>{error && <div className="notice error">{error}</div>}</div></main>
     : <main className="dashboard">
-      <section className="welcome-row"><div><div className="eyebrow">PERSOONLIJK OVERZICHT</div><h1>Welkom, <em>{profile?.displayName ?? 'speler'}.</em></h1><p className="muted">Je markt staat open. Stel je muzikale portfolio samen.</p></div><div className="account-chip profile-chip"><button className="avatar-button" onClick={() => photoInput.current?.click()} title="Profielfoto toevoegen of wijzigen"><Avatar profile={profile}/><span className="camera-badge"><Camera size={12}/></span></button><span>{profile?.displayName}<small>{photoBusy ? 'Foto verwerken…' : 'Profielfoto wijzigen'}</small></span><input ref={photoInput} type="file" accept="image/*" className="visually-hidden" onChange={handlePhotoChange}/></div></section>
+      <section className="welcome-row"><div><div className="eyebrow">PERSOONLIJK OVERZICHT</div><h1>Welkom, <em>{profile?.displayName ?? 'speler'}.</em></h1><p className="muted">{marketOpen ? 'Stel je muzikale portfolio samen.' : 'De markt is gesloten; je portfolio staat tijdelijk vast.'}</p></div><div className="account-chip profile-chip"><button className="avatar-button" onClick={() => photoInput.current?.click()} title="Profielfoto toevoegen of wijzigen"><Avatar profile={profile}/><span className="camera-badge"><Camera size={12}/></span></button><span>{profile?.displayName}<small>{photoBusy ? 'Foto verwerken…' : 'Profielfoto wijzigen'}</small></span><input ref={photoInput} type="file" accept="image/*" className="visually-hidden" onChange={handlePhotoChange}/></div></section>
       {error && <div className="notice error global-notice">{error}</div>}
       <nav className="app-tabs" aria-label="Hoofdnavigatie">
         <button className={activeTab === 'overview' ? 'app-tab active' : 'app-tab'} onClick={() => setActiveTab('overview')}><Wallet size={16}/> Overzicht</button>
         <button className={activeTab === 'market' ? 'app-tab active' : 'app-tab'} onClick={() => setActiveTab('market')}><ShoppingCart size={16}/> Nummer kopen <span className="tab-count">2.000</span></button>
-        <button className={activeTab === 'players' ? 'app-tab active' : 'app-tab'} onClick={() => setActiveTab('players')}><Users size={16}/> Deelnemers <span className="tab-count">{standings.length}</span></button>
+        <button className={activeTab === 'players' ? 'app-tab active' : 'app-tab'} onClick={() => setActiveTab('players')}><Users size={16}/> Deelnemers <span className="tab-count">{standings.length}</span></button>{isAdmin && <button className={activeTab === 'admin' ? 'app-tab active' : 'app-tab'} onClick={() => setActiveTab('admin')}><ShieldCheck size={16}/> Beheer</button>}
       </nav>
       {activeTab === 'overview' ? <>
         <section className="stats-grid"><div className="stat-card main-stat"><div className="stat-label"><Wallet size={16}/> TOTAAL VERMOGEN</div><div className="stat-value">{money(totalWealth).replace(' pt','')} <small>pt</small></div><div className="stat-foot"><span className="neutral-tag">CASH + AANKOOPWAARDE</span><span>Koers volgt na uitslag</span></div></div><div className="stat-card"><div className="stat-label"><Wallet size={16}/> VRIJ SALDO</div><div className="stat-value">{money(cash).replace(' pt','')} <small>pt</small></div><div className="stat-foot">Beschikbaar om te beleggen</div></div><div className="stat-card"><div className="stat-label"><Disc3 size={16}/> POSITIES</div><div className="stat-value">{holdingList.length} <small>nummers</small></div><div className="stat-foot">Aankoopwaarde: {money(invested)}</div></div></section>
         <section className="overview-grid">
-          <div className="panel overview-main"><div className="panel-heading"><div><div className="eyebrow">JOUW SELECTIE</div><h3>In je portfolio</h3></div><span className="track-count">{holdingList.length} / 2.000 posities</span></div>
-            {holdingList.length ? <div className="holdings-list">{holdingList.map((holding: Holding) => <div className="track-row" key={holding.rank}><span className="track-rank">{String(holding.rank).padStart(4,'0')}</span><span className="track-disc"><Music2 size={15}/></span><span className="track-name"><strong>{holding.title}</strong><small>{holding.artist} · {holding.year ?? 'Onbekend jaar'}</small></span><span className="track-price">{money(holding.price)}</span></div>)}</div> : <div className="holdings-empty"><Disc3 size={22}/><span>Je portfolio is nog leeg. Koop je eerste nummer via de markt.</span><button className="text-action" onClick={() => setActiveTab('market')}>Naar de markt <ArrowUpRight size={14}/></button></div>}
+          <div className="panel overview-main"><div className="panel-heading"><div><div className="eyebrow">JOUW SELECTIE</div><h3>In je portfolio</h3><p className="muted">Verkoop tegen de laatst bekende waarde. Die volgt de ranglijst na jaarlijkse herwaardering.</p></div><span className="track-count">{holdingList.length} / 2.000 posities</span></div>
+            {holdingList.length ? <div className="holdings-list">{holdingList.map((holding: Holding) => <div className="track-row" key={holding.rank}><span className="track-rank">{String(holding.rank).padStart(4,'0')}</span><span className="track-disc"><Music2 size={15}/></span><span className="track-name"><strong>{holding.title}</strong><small>{holding.artist} · {holding.year ?? 'Onbekend jaar'}</small></span><span className="track-price">{money(holding.price)}</span><button className="sell-button" onClick={() => void handleSell(holding)} disabled={!marketOpen || sellingRank !== null}>{sellingRank === holding.rank ? 'Verkopen…' : 'Verkoop'}</button></div>)}</div> : <div className="holdings-empty"><Disc3 size={22}/><span>Je portfolio is nog leeg. Koop je eerste nummer via de markt.</span><button className="text-action" onClick={() => setActiveTab('market')}>Naar de markt <ArrowUpRight size={14}/></button></div>}
           </div>
           <div className="panel overview-side"><div className="eyebrow">GROEPSOVERZICHT</div><h3>Hoe gaat het met de anderen?</h3><div className="mini-standings">{standings.slice(0,5).map((player, index) => <button className="standing-row" key={player.uid} onClick={() => setSelectedPlayer(player)}><span className="standing-place">{index + 1}</span><Avatar profile={{ displayName: player.profile.displayName, email: null, photoData: player.profile.photoData }}/><span className="standing-name">{player.profile.displayName}{player.uid === user.uid ? ' (jij)' : ''}</span><strong>{Object.keys(player.portfolio.holdings ?? {}).length} nummers</strong><ArrowUpRight size={14}/></button>)}{playersLoading && <p className="muted">Deelnemers laden…</p>}{!playersLoading && standings.length === 0 && <p className="muted">Er zijn nog geen andere deelnemers zichtbaar.</p>}</div><button className="text-action" onClick={() => setActiveTab('players')}>Bekijk alle deelnemers <ArrowUpRight size={14}/></button></div>
         </section>
         <section className="panel chart-panel"><div className="panel-heading"><div><div className="eyebrow">PORTFOLIO-ANALYSE</div><h3>Verdeling van je beleggingen</h3></div><span className="track-count">Aankoopwaarde</span></div>{holdingList.length ? <div className="allocation-list">{[...holdingList].sort((a,b)=>b.price-a.price).slice(0,8).map(item => <div className="allocation-row" key={item.rank}><span>#{item.rank} · {item.title}</span><div className="allocation-track"><i style={{width: `${invested ? item.price / invested * 100 : 0}%`}}/></div><strong>{money(item.price)}</strong></div>)}</div> : <div className="chart-empty">Koop nummers om de verdeling van je portfolio te zien.</div>}<p className="chart-disclaimer">Een historische vermogensgrafiek verschijnt zodra de eerste jaarlijkse herwaardering is opgeslagen. Er wordt nu geen rendement verzonnen.</p></section>
-      </> : activeTab === 'players' ? <section className="panel players-panel"><div className="panel-heading"><div><div className="eyebrow">DE VRIENDENGROEP</div><h2>Deelnemers</h2><p className="muted">Bekijk wie er meedoet en open een portfolio.</p></div><span className="track-count">{standings.length} spelers</span></div>{playersLoading ? <div className="chart-empty">Deelnemers laden…</div> : standings.length ? <div className="players-table">{standings.map((player,index) => { const playerHoldings = Object.values(player.portfolio.holdings ?? {}); const playerInvested = playerHoldings.reduce((n,h)=>n+h.price,0); const wealth = player.portfolio.cash + playerInvested; return <button className="player-card-row" key={player.uid} onClick={() => setSelectedPlayer(player)}><span className="standing-place">{index+1}</span><Avatar profile={{displayName:player.profile.displayName,email:null,photoData:player.profile.photoData}}/><span className="player-card-name"><strong>{player.profile.displayName}{player.uid === user.uid ? ' (jij)' : ''}</strong><small>{playerHoldings.length} posities · {money(player.portfolio.cash)} vrij</small></span><span className="player-card-value"><strong>{money(wealth)}</strong><small>Aankoopwaarde</small></span><ArrowUpRight size={17}/></button>})}</div> : <div className="chart-empty">Nog geen deelnemers gevonden. Deel de website met je groep.</div>}</section> : <section className="market-panel panel" id="markt"><div className="market-title-row"><div><div className="eyebrow"><ShoppingCart size={14}/> DE TOP 2000-MARKT</div><h2>Koop je favorieten.</h2><p className="muted">Kies uit alle 2.000 nummers van de Top 2000 van 2025. De prijs is gebaseerd op de oorspronkelijke notering.</p></div><div className="market-total"><strong>{holdingList.length}</strong><small>in je portfolio</small></div></div>
+      </> : activeTab === 'players' ? <section className="panel players-panel"><div className="panel-heading"><div><div className="eyebrow">DE VRIENDENGROEP</div><h2>Deelnemers</h2><p className="muted">Bekijk wie er meedoet en open een portfolio.</p></div><span className="track-count">{standings.length} spelers</span></div>{playersLoading ? <div className="chart-empty">Deelnemers laden…</div> : standings.length ? <div className="players-table">{standings.map((player,index) => { const playerHoldings = Object.values(player.portfolio.holdings ?? {}) as Holding[]; const playerInvested = playerHoldings.reduce((n,h)=>n+h.price,0); const wealth = player.portfolio.cash + playerInvested; return <button className="player-card-row" key={player.uid} onClick={() => setSelectedPlayer(player)}><span className="standing-place">{index+1}</span><Avatar profile={{displayName:player.profile.displayName,email:null,photoData:player.profile.photoData}}/><span className="player-card-name"><strong>{player.profile.displayName}{player.uid === user.uid ? ' (jij)' : ''}</strong><small>{playerHoldings.length} posities · {money(player.portfolio.cash)} vrij</small></span><span className="player-card-value"><strong>{money(wealth)}</strong><small>Aankoopwaarde</small></span><ArrowUpRight size={17}/></button>})}</div> : <div className="chart-empty">Nog geen deelnemers gevonden. Deel de website met je groep.</div>}</section> : activeTab === 'admin' && isAdmin ? <section className="panel admin-panel"><div className="panel-heading"><div><div className="eyebrow">SPELBEHEER</div><h2>Beheerdersdashboard</h2><p className="muted">Beheer de markt, editie en deelnemers.</p></div><span className="neutral-tag">ADMIN</span></div><div className="admin-settings"><div className="admin-setting-card"><div><strong>Marktstatus</strong><p className="muted">{marketOpen ? 'Deelnemers kunnen kopen en verkopen.' : 'Handel is tijdelijk geblokkeerd.'}</p></div><button className={marketOpen ? 'buy-button danger-button' : 'buy-button'} disabled={adminBusy} onClick={() => void saveGameSettings({marketOpen:!marketOpen})}>{marketOpen ? 'Markt sluiten' : 'Markt openen'}</button></div><div className="admin-setting-card"><div><strong>Actieve editie</strong><p className="muted">Naam van de Top 2000-lijst die momenteel wordt gebruikt.</p></div><div className="admin-edition"><input value={activeEdition} onChange={e=>setActiveEdition(e.target.value)} aria-label="Actieve editie"/><button className="buy-button" disabled={adminBusy || !activeEdition.trim()} onClick={()=>void saveGameSettings({activeEdition:activeEdition.trim()})}>Opslaan</button></div></div></div><div className="panel-heading admin-player-heading"><div><div className="eyebrow">DEELNEMERSBEHEER</div><h3>Spelers ({adminPlayers.length})</h3></div></div><div className="admin-player-list">{adminPlayers.map(p=><div className="admin-player-row" key={p.uid}><div><strong>{p.displayName}</strong><small>{p.email}</small></div><span className={p.isBlocked ? 'status-blocked' : 'status-active'}>{p.isBlocked ? 'Geblokkeerd' : 'Actief'}</span><button className="sell-button" disabled={adminBusy} onClick={()=>void togglePlayerBlock(p)}>{p.isBlocked ? 'Deblokkeren' : 'Blokkeren'}</button></div>)}</div><div className="panel-heading admin-player-heading"><div><div className="eyebrow">TRANSACTIELOG</div><h3>Recente transacties</h3></div><span className="track-count">Laatste 30</span></div><div className="admin-transactions">{adminTransactions.length ? adminTransactions.map(t=>{const player=adminPlayers.find(p=>p.uid===t.playerId);return <div className="admin-transaction-row" key={t.id}><span className={t.type==='buy'?'transaction-buy':'transaction-sell'}>{t.type==='buy'?'KOOP':'VERKOOP'}</span><div><strong>{t.title}</strong><small>{t.artist} · #{t.rank} · {player?.displayName || 'Onbekende speler'}</small></div><strong>{money(t.amount)}</strong><small>{new Date(t.at).toLocaleString('nl-NL')}</small></div>}) : <p className="muted">Er zijn nog geen transacties geregistreerd.</p>}</div><p className="chart-disclaimer">Blokkeren voorkomt nieuwe transacties. Bestaande portfolio’s en gegevens blijven bewaard. Excel-import en jaarlijkse herwaardering volgen in fase 4 en 5.</p></section> : <section className="market-panel panel" id="markt"><div className="market-title-row"><div><div className="eyebrow"><ShoppingCart size={14}/> DE TOP 2000-MARKT</div><h2>Koop je favorieten.</h2><p className="muted">Kies uit alle 2.000 nummers van de Top 2000 van 2025. De prijs is gebaseerd op de oorspronkelijke notering.</p></div><div className="market-total"><strong>{holdingList.length}</strong><small>in je portfolio</small></div></div>
         <div className="market-balance"><span>Beschikbaar saldo</span><strong>{money(cash)}</strong><span>{holdingList.length} nummers in bezit</span></div>
-        <div className="market-toolbar"><div className="search-box"><Search size={17}/><input aria-label="Zoek in de Top 2000" value={query} onChange={e => setQuery(e.target.value)} placeholder="Zoek op nummer, titel, artiest of jaartal…"/><span>{filteredTracks.length.toLocaleString('nl-NL')} resultaten</span>{query && <button className="clear-search" onClick={() => setQuery('')} aria-label="Zoekopdracht wissen"><X size={15}/></button>}</div><div className="market-hint">Scroll door de lijst om alle nummers te bekijken</div></div>
+        {!marketOpen && <div className="notice error market-message">De markt is gesloten. Je kunt momenteel geen nummers kopen of verkopen.</div>}<div className="market-toolbar"><div className="search-box"><Search size={17}/><input aria-label="Zoek in de Top 2000" value={query} onChange={e => setQuery(e.target.value)} placeholder="Zoek op nummer, titel, artiest of jaartal…"/><span>{filteredTracks.length.toLocaleString('nl-NL')} resultaten</span>{query && <button className="clear-search" onClick={() => setQuery('')} aria-label="Zoekopdracht wissen"><X size={15}/></button>}</div><div className="market-hint">Scroll door de lijst om alle nummers te bekijken</div></div>
         {marketNotice && <div className="notice success market-message"><Check size={15}/>{marketNotice}</div>}{marketError && <div className="notice error market-message">{marketError}</div>}
         <div className="market-list-head"><span>NOTERING</span><span>NUMMER</span><span>PRIJS</span><span>ACTIE</span></div>
         <div className="market-list" key={query ? 'filtered' : 'all'}>{filteredTracks.length ? filteredTracks.map(track => {
           const owned = Boolean(holdings[String(track.rank)])
           const canAfford = cash >= track.price
-          return <div className={`market-row ${owned ? 'is-owned' : ''}`} key={track.rank}><span className="market-rank">{String(track.rank).padStart(4,'0')}</span><span className="market-track"><strong>{track.title}</strong><small>{track.artist}{track.year ? ` · ${track.year}` : ''}</small></span><span className="market-price">{money(track.price)}</span><span className="market-action">{owned ? <span className="owned-tag"><Check size={13}/> In bezit</span> : <button className="buy-button" onClick={() => void handleBuy(track)} disabled={!canAfford || buyingRank !== null}>{buyingRank === track.rank ? 'Kopen…' : canAfford ? 'Koop' : 'Te duur'}</button>}</span></div>
+          return <div className={`market-row ${owned ? 'is-owned' : ''}`} key={track.rank}><span className="market-rank">{String(track.rank).padStart(4,'0')}</span><span className="market-track"><strong>{track.title}</strong><small>{track.artist}{track.year ? ` · ${track.year}` : ''}</small></span><span className="market-price">{money(track.price)}</span><span className="market-action">{owned ? <span className="owned-tag"><Check size={13}/> In bezit</span> : <button className="buy-button" onClick={() => void handleBuy(track)} disabled={!marketOpen || !canAfford || buyingRank !== null}>{buyingRank === track.rank ? 'Kopen…' : canAfford ? 'Koop' : 'Te duur'}</button>}</span></div>
         }) : <div className="no-results">Geen nummers gevonden. Probeer een andere zoekterm.</div>}</div>
         <div className="market-footer"><span>PRIJS = 2001 − NOTERING</span><span>Je kunt ieder nummer één keer per seizoen kopen.</span></div>
       </section>}

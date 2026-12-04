@@ -3,98 +3,111 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
-    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
-
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function marketOpen() {
+      return !exists(/databases/$(database)/documents/settings/game)
+        || get(/databases/$(database)/documents/settings/game).data.marketOpen == true;
+    }
+    function playerActive() {
+      return !exists(/databases/$(database)/documents/players/$(request.auth.uid))
+        || get(/databases/$(database)/documents/players/$(request.auth.uid)).data.isBlocked != true;
+    }
     function validPortfolioPurchase() {
       let oldHoldings = resource.data.holdings;
       let newHoldings = request.resource.data.holdings;
       let purchase = request.resource.data.lastPurchase;
       let rankKey = purchase.rankKey;
       let holding = newHoldings[rankKey];
-      return oldHoldings is map
-        && newHoldings is map
-        && purchase is map
-        && purchase.keys().hasOnly(['rankKey', 'rank', 'price'])
-        && purchase.keys().hasAll(['rankKey', 'rank', 'price'])
-        && rankKey is string
-        && purchase.rank is int
-        && purchase.rank >= 1
-        && purchase.rank <= 2000
-        && rankKey == string(purchase.rank)
-        && purchase.price == (2001 - purchase.rank)
+      return oldHoldings is map && newHoldings is map && purchase is map
+        && purchase.keys().hasOnly(['rankKey', 'rank', 'price', 'at'])
+        && purchase.keys().hasAll(['rankKey', 'rank', 'price', 'at']) && purchase.at is int
+        && rankKey is string && purchase.rank is int && purchase.rank >= 1 && purchase.rank <= 2000
+        && rankKey == string(purchase.rank) && purchase.price == (2001 - purchase.rank)
         && newHoldings.size() == oldHoldings.size() + 1
-        && newHoldings.keys().hasAll(oldHoldings.keys())
-        && !oldHoldings.keys().hasAny([rankKey])
-        && holding.rank == purchase.rank
-        && holding.price == purchase.price
+        && newHoldings.keys().hasAll(oldHoldings.keys()) && !oldHoldings.keys().hasAny([rankKey])
+        && holding.rank == purchase.rank && holding.price == purchase.price
         && request.resource.data.cash == resource.data.cash - purchase.price
         && request.resource.data.cash >= 0;
     }
+    function validPortfolioSale() {
+      let oldHoldings = resource.data.holdings;
+      let newHoldings = request.resource.data.holdings;
+      let sale = request.resource.data.lastSale;
+      let rankKey = sale.rankKey;
+      let oldHolding = oldHoldings[rankKey];
+      return oldHoldings is map && newHoldings is map && sale is map
+        && sale.keys().hasOnly(['rankKey', 'rank', 'price', 'at'])
+        && sale.keys().hasAll(['rankKey', 'rank', 'price', 'at']) && sale.at is int
+        && rankKey is string && sale.rank is int && rankKey == string(sale.rank)
+        && oldHoldings.size() == newHoldings.size() + 1
+        && oldHoldings.keys().hasAll(newHoldings.keys()) && oldHoldings.keys().hasAny([rankKey])
+        && oldHolding.rank == sale.rank && oldHolding.price == sale.price
+        && request.resource.data.cash == resource.data.cash + sale.price;
+    }
 
+    match /admins/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+    }
     match /publicProfiles/{uid} {
       allow read: if signedIn();
       allow create, update: if isOwner(uid)
         && request.resource.data.keys().hasOnly(['displayName', 'photoData', 'updatedAt'])
         && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() >= 2
-        && request.resource.data.displayName.size() <= 24
+        && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 24
         && (!('photoData' in request.resource.data) || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000));
       allow delete: if isAdmin();
     }
-
     match /players/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid)
         && request.resource.data.keys().hasOnly(['displayName', 'email', 'photoData', 'createdAt', 'updatedAt'])
         && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() >= 2
-        && request.resource.data.displayName.size() <= 24
+        && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 24
         && request.resource.data.email == request.auth.token.email
         && (!('photoData' in request.resource.data) || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000));
-      allow update: if isOwner(uid)
+      allow update: if isAdmin() || (isOwner(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoData', 'updatedAt'])
         && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() >= 2
-        && request.resource.data.displayName.size() <= 24
-        && (!('photoData' in request.resource.data) || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000));
+        && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 24
+        && (!('photoData' in request.resource.data) || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000)));
       allow delete: if isAdmin();
     }
-
     match /editions/{editionId} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
-      match /tracks/{trackId} {
-        allow read: if signedIn();
-        allow write: if isAdmin();
-      }
+      allow read: if signedIn(); allow write: if isAdmin();
+      match /tracks/{trackId} { allow read: if signedIn(); allow write: if isAdmin(); }
     }
-
-    match /settings/{settingId} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
-    }
-
+    match /settings/{settingId} { allow read: if signedIn(); allow write: if isAdmin(); }
     match /portfolios/{uid} {
       allow read: if signedIn();
-      allow create: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['cash', 'holdings', 'createdAt', 'updatedAt'])
-        && request.resource.data.cash == 10000
-        && request.resource.data.holdings is map
-        && request.resource.data.holdings.size() == 0;
-      allow update: if isOwner(uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cash', 'holdings', 'updatedAt', 'lastPurchase'])
-        && request.resource.data.diff(resource.data).affectedKeys().hasAll(['cash', 'holdings', 'lastPurchase'])
-        && validPortfolioPurchase();
+      allow create: if isOwner(uid) && request.resource.data.keys().hasOnly(['cash', 'holdings', 'createdAt', 'updatedAt'])
+        && request.resource.data.cash == 10000 && request.resource.data.holdings is map && request.resource.data.holdings.size() == 0;
+      allow update: if isAdmin() || (isOwner(uid) && playerActive() && marketOpen()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cash', 'holdings', 'updatedAt', 'lastPurchase', 'lastSale'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasAll(['cash', 'holdings'])
+        && ((request.resource.data.lastPurchase != resource.data.get('lastPurchase', null) && validPortfolioPurchase())
+          || (request.resource.data.lastSale != resource.data.get('lastSale', null) && validPortfolioSale())));
       allow delete: if isAdmin();
     }
-
     match /transactions/{transactionId} {
       allow read: if signedIn() && (resource.data.playerId == request.auth.uid || isAdmin());
-      allow create, update, delete: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['playerId', 'type', 'rank', 'title', 'artist', 'amount', 'at'])
+        && request.resource.data.playerId == request.auth.uid
+        && request.resource.data.rank is int && request.resource.data.rank >= 1 && request.resource.data.rank <= 2000
+        && request.resource.data.amount is int && request.resource.data.at is int
+        && ((request.resource.data.type == 'buy'
+          && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastPurchase.rank == request.resource.data.rank
+          && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastPurchase.price == request.resource.data.amount
+          && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastPurchase.at == request.resource.data.at)
+          || (request.resource.data.type == 'sell'
+          && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.rank == request.resource.data.rank
+          && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.price == request.resource.data.amount
+          && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.at == request.resource.data.at));
+      allow update, delete: if isAdmin();
     }
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
+    match /{document=**} { allow read, write: if false; }
   }
 }

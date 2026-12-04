@@ -1,4 +1,4 @@
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore'
+import { collection, deleteField, doc, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { db } from './firebase'
 import type { Track, Portfolio } from '../types'
 
@@ -27,6 +27,7 @@ export async function buyTrack(uid: string, track: Track) {
   }
 
   const ref = doc(db, 'portfolios', uid)
+  const transactionRef = doc(collection(db, 'transactions'))
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(ref)
     if (!snapshot.exists()) throw new Error('Je portfolio is nog niet aangemaakt. Vernieuw de pagina en probeer opnieuw.')
@@ -35,6 +36,8 @@ export async function buyTrack(uid: string, track: Track) {
     if (portfolio.holdings?.[key]) throw new Error('Je hebt dit nummer al in je portfolio.')
     if (portfolio.cash < track.price) throw new Error('Je hebt onvoldoende vrij saldo voor dit nummer.')
 
+    const at = Date.now()
+    transaction.set(transactionRef, { playerId: uid, type: 'buy', rank: track.rank, title: track.title, artist: track.artist, amount: track.price, at })
     transaction.update(ref, {
       cash: portfolio.cash - track.price,
       [`holdings.${key}`]: {
@@ -45,7 +48,30 @@ export async function buyTrack(uid: string, track: Track) {
         price: track.price,
         boughtAt: Date.now(),
       },
-      lastPurchase: { rankKey: key, rank: track.rank, price: track.price },
+      lastPurchase: { rankKey: key, rank: track.rank, price: track.price, at },
+      updatedAt: serverTimestamp(),
+    })
+  })
+}
+
+export async function sellTrack(uid: string, holding: import('../types').Holding) {
+  if (!db) throw new Error('Firebase is niet beschikbaar.')
+  const ref = doc(db, 'portfolios', uid)
+  const transactionRef = doc(collection(db, 'transactions'))
+  const key = String(holding.rank)
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref)
+    if (!snapshot.exists()) throw new Error('Je portfolio kon niet worden gevonden.')
+    const portfolio = snapshot.data() as Portfolio
+    const current = portfolio.holdings?.[key]
+    if (!current) throw new Error('Dit nummer staat niet meer in je portfolio.')
+    const salePrice = current.price
+    const at = Date.now()
+    transaction.set(transactionRef, { playerId: uid, type: 'sell', rank: current.rank, title: current.title, artist: current.artist, amount: salePrice, at })
+    transaction.update(ref, {
+      cash: portfolio.cash + salePrice,
+      [`holdings.${key}`]: deleteField(),
+      lastSale: { rankKey: key, rank: current.rank, price: salePrice, at },
       updatedAt: serverTimestamp(),
     })
   })

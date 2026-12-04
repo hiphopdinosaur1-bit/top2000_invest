@@ -44,3 +44,32 @@
 .modal-stats .stat-value{font-size:20px}
 .modal-holdings{max-height:300px;overflow:auto}
 @media(max-width:700px){.allocation-row{grid-template-columns:minmax(90px,1fr) minmax(55px,1fr) auto;gap:8px}.players-panel,.chart-panel{padding:17px}.player-card-row{gap:7px}.player-card-value{min-width:80px}.player-modal{padding:20px}.modal-stats{gap:8px}.modal-stats .stat-value{font-size:16px}.standing-row>strong{display:none}}
+
+/* v6: verkoop en beheerdersdashboard */
+.sell-button{border:1px solid var(--line,#343a46);background:transparent;color:var(--muted,#aab0bc);border-radius:8px;padding:8px 11px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.sell-button:hover:not(:disabled){border-color:#d58b65;color:#f0a27a}
+.sell-button:disabled{opacity:.45;cursor:not-allowed}
+.admin-panel{padding:26px}
+.admin-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:22px 0 30px}
+.admin-setting-card{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px;border:1px solid var(--line,#343a46);border-radius:12px;background:rgba(255,255,255,.025)}
+.admin-setting-card p{margin:6px 0 0;font-size:12px}
+.admin-edition{display:flex;gap:8px;min-width:240px}
+.admin-edition input{min-width:0;width:100%;border:1px solid var(--line,#343a46);background:rgba(0,0,0,.18);color:inherit;border-radius:8px;padding:9px 10px;font:inherit}
+.danger-button{border-color:rgba(215,105,82,.4);color:#e99a83}
+.admin-player-heading{margin-top:24px}
+.admin-player-list{display:flex;flex-direction:column}
+.admin-player-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:14px;padding:13px 4px;border-top:1px solid var(--line,#343a46)}
+.admin-player-row>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.admin-player-row small{color:var(--muted,#aab0bc);font-size:11px;overflow-wrap:anywhere}
+.status-active,.status-blocked{font-size:11px;font-weight:700}
+.status-active{color:#82c7a2}.status-blocked{color:#e99a83}
+@media(max-width:720px){.admin-settings{grid-template-columns:1fr}.admin-setting-card{align-items:flex-start;flex-direction:column}.admin-edition{min-width:0;width:100%}.admin-player-row{grid-template-columns:minmax(0,1fr) auto}.admin-player-row .sell-button{grid-column:2;grid-row:1 / span 2}.track-row .sell-button{padding:6px 8px}}
+
+.closed-dot{background:#d58b65!important;box-shadow:0 0 0 3px rgba(213,139,101,.15)!important}
+.admin-transactions{display:flex;flex-direction:column}
+.admin-transaction-row{display:grid;grid-template-columns:74px minmax(0,1fr) auto auto;align-items:center;gap:14px;padding:12px 4px;border-top:1px solid var(--line,#343a46)}
+.admin-transaction-row>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.admin-transaction-row small{color:var(--muted,#aab0bc);font-size:11px}
+.transaction-buy,.transaction-sell{font-size:10px;font-weight:800;letter-spacing:.08em}
+.transaction-buy{color:#82c7a2}.transaction-sell{color:#e99a83}
+@media(max-width:720px){.admin-transaction-row{grid-template-columns:64px minmax(0,1fr) auto}.admin-transaction-row>small{grid-column:2 / 4}}
