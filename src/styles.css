@@ -73,3 +73,30 @@
 .transaction-buy,.transaction-sell{font-size:10px;font-weight:800;letter-spacing:.08em}
 .transaction-buy{color:#82c7a2}.transaction-sell{color:#e99a83}
 @media(max-width:720px){.admin-transaction-row{grid-template-columns:64px minmax(0,1fr) auto}.admin-transaction-row>small{grid-column:2 / 4}}
+
+/* v7: in-app sale confirmation and phase 4 Excel import */
+.global-notice{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+.sale-modal{width:min(460px,100%);max-height:85vh;overflow:auto}
+.sale-modal h2{font:700 27px 'Space Grotesk';letter-spacing:-1px;margin:12px 0 5px}
+.sale-confirm-track{display:flex;flex-direction:column;gap:5px;margin:22px 0 14px;padding:16px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.025)}
+.sale-confirm-track strong{font-size:15px}.sale-confirm-track span,.sale-confirm-track small{font-size:11px;color:var(--muted)}
+.sale-confirm-value{display:flex;justify-content:space-between;align-items:center;padding:15px 2px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.sale-confirm-value strong{font:700 20px 'Space Grotesk';color:#f0a27a}
+.sale-confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.danger-button{border-color:rgba(222,116,91,.5)!important;background:rgba(222,116,91,.13)!important;color:#f0a27a!important}
+.danger-button:hover:not(:disabled){background:#b85f4c!important;color:white!important}
+.panel-subsection{margin:26px 0;padding:20px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.018)}
+.import-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.import-controls>input{flex:1;min-width:190px;height:40px;border:1px solid var(--line);background:#15151c;color:#f5f2f0;border-radius:8px;padding:0 11px;font-size:12px}
+.import-file-button{height:40px;display:inline-flex;align-items:center;gap:8px;padding:0 14px;border:1px solid rgba(232,76,120,.45);border-radius:8px;background:rgba(232,76,120,.12);color:#f39ab2;font-size:11px;font-weight:700;cursor:pointer}
+.import-file-button input{display:none}
+.import-file-name{font-size:10px;color:var(--muted);margin:10px 0}
+.import-notice{margin:12px 0;padding:11px 13px;font-size:11px}
+.import-summary{display:flex;gap:20px;flex-wrap:wrap;margin:17px 0;padding:13px;border:1px solid var(--line);border-radius:9px;color:var(--muted);font-size:11px}
+.import-summary strong{color:#f4edf3;font:700 17px 'Space Grotesk';margin-right:4px}
+.import-review-list{max-height:470px;overflow:auto;margin:15px 0;border-top:1px solid var(--line)}
+.import-review-row{display:grid;grid-template-columns:55px minmax(140px,1fr) minmax(220px,1.3fr);gap:10px;align-items:center;padding:9px 5px;border-bottom:1px solid var(--line)}
+.import-review-row>div{min-width:0}.import-review-row strong,.import-review-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.import-review-row strong{font-size:11px}.import-review-row small{font-size:9px;color:var(--muted);margin-top:3px}
+.import-review-row select{width:100%;min-width:0;height:34px;background:#15151c;color:#eee;border:1px solid var(--line);border-radius:7px;padding:0 8px;font-size:10px}
+.import-save{margin-top:10px;max-width:330px}
+@media(max-width:650px){.panel-subsection{padding:14px}.import-review-row{grid-template-columns:42px minmax(0,1fr);gap:7px}.import-review-row select{grid-column:2}.import-summary{gap:10px}.sale-modal{padding:22px}}

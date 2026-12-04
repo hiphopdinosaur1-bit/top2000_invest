@@ -114,3 +114,13 @@ De getoonde bedragen zijn op dit moment aankoopwaarde. De historische vermogensg
 7. Log uit en opnieuw in. De tab **Beheer** verschijnt dan.
 
 Verwijder het document `admins/{uid}` om beheerrechten weer in te trekken. Maak dit document nooit via de webapp aan.
+
+
+## Versie 7 – verkoopcorrectie en fase 4 (Excel-import)
+
+- Verkoopbevestiging is nu een dialoogvenster binnen de app; geen browserconfirm. Verkoopfouten en bevestigingen zijn ook zichtbaar in het portfolio.
+- Verkoop verwijdert de positie expliciet uit de holdings-map en verhoogt het cashsaldo in dezelfde Firestore-transactie. De transactie wordt in `transactions` geregistreerd.
+- Fase 4 ondersteunt `.xls` en `.xlsx` via SheetJS. De import zoekt de kolommen `Notering`, `Titel`, `Artiest` en optioneel `Jaartal`, verwacht precies 2.000 unieke noteringen, en matcht op genormaliseerde titel + artiest met de huidige Top 2000-2025 dataset.
+- Exacte matches worden automatisch gekoppeld; afwijkende of nieuwe nummers komen in een correctielijst. De beheerder kan per regel een vorige notering kiezen of `Nieuw / geen match`.
+- Opslaan schrijft een concepteditie naar `editions/{editionId}` met 2.000 trackdocumenten onder `tracks/`. Dit verandert de actieve markt en bestaande portefeuilles nog niet. Jaarlijkse herwaardering en activeren van de nieuwe editie zijn fase 5.
+- Nieuwe dependency: `xlsx`. Na het vervangen van bestanden moet Vercel de dependency installeren via `package.json`.

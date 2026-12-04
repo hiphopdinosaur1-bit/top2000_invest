@@ -40,7 +40,8 @@ service cloud.firestore {
       return oldHoldings is map && newHoldings is map && sale is map
         && sale.keys().hasOnly(['rankKey', 'rank', 'price', 'at'])
         && sale.keys().hasAll(['rankKey', 'rank', 'price', 'at']) && sale.at is int
-        && rankKey is string && sale.rank is int && rankKey == string(sale.rank)
+        && rankKey is string && sale.rank is int && sale.rank >= 1 && sale.rank <= 2000
+        && sale.price is int && sale.price >= 1 && rankKey == string(sale.rank)
         && oldHoldings.size() == newHoldings.size() + 1
         && oldHoldings.keys().hasAll(newHoldings.keys()) && oldHoldings.keys().hasAny([rankKey])
         && oldHolding.rank == sale.rank && oldHolding.price == sale.price

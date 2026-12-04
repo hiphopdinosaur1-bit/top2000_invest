@@ -1,4 +1,4 @@
-import { collection, deleteField, doc, runTransaction, serverTimestamp } from 'firebase/firestore'
+import { collection, doc, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { db } from './firebase'
 import type { Track, Portfolio } from '../types'
 
@@ -68,9 +68,11 @@ export async function sellTrack(uid: string, holding: import('../types').Holding
     const salePrice = current.price
     const at = Date.now()
     transaction.set(transactionRef, { playerId: uid, type: 'sell', rank: current.rank, title: current.title, artist: current.artist, amount: salePrice, at })
+    const nextHoldings = { ...(portfolio.holdings ?? {}) }
+    delete nextHoldings[key]
     transaction.update(ref, {
       cash: portfolio.cash + salePrice,
-      [`holdings.${key}`]: deleteField(),
+      holdings: nextHoldings,
       lastSale: { rankKey: key, rank: current.rank, price: salePrice, at },
       updatedAt: serverTimestamp(),
     })
