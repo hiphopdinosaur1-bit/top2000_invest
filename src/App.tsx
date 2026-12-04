@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import { doc, onSnapshot } from 'firebase/firestore'
-import { ArrowDownRight, ArrowUpRight, Disc3, Headphones, LogOut, Music2, RadioTower, Search, ShieldCheck, Sparkles, TrendingUp, Wallet } from 'lucide-react'
+import { ArrowUpRight, Disc3, Headphones, LogOut, Music2, RadioTower, Search, ShieldCheck, Sparkles, TrendingUp, Wallet } from 'lucide-react'
 import { auth, db, firebaseConfigured, keepSessionOnDevice } from './lib/firebase'
 import { completeLogin, ensurePlayerProfile, isEmailLink, logout, savePlayerName, sendLoginLink } from './lib/auth'
 import tracks2025 from './data/top2000-2025.json'

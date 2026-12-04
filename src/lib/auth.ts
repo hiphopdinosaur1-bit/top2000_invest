@@ -29,7 +29,7 @@ export function isEmailLink(url = window.location.href) {
 }
 
 export async function completeLogin(emailInput?: string) {
-  const { auth, db } = requireFirebase()
+  const { auth } = requireFirebase()
   const email = (emailInput || window.localStorage.getItem(EMAIL_KEY) || '').trim().toLowerCase()
   if (!email) throw new Error('Vul het e-mailadres in waarop je de inloglink hebt ontvangen.')
   await keepSessionOnDevice()
