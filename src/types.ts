@@ -21,3 +21,6 @@ export type Portfolio = {
   updatedAt?: unknown
   lastPurchase?: { rankKey: string; rank: number; price: number }
 }
+
+export type PublicPlayer = { displayName: string; photoData?: string | null }
+export type PlayerStanding = { uid: string; profile: PublicPlayer; portfolio: Portfolio }

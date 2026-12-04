@@ -31,6 +31,17 @@ service cloud.firestore {
         && request.resource.data.cash >= 0;
     }
 
+    match /publicProfiles/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'photoData', 'updatedAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 24
+        && (!('photoData' in request.resource.data) || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000));
+      allow delete: if isAdmin();
+    }
+
     match /players/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid)
@@ -64,7 +75,7 @@ service cloud.firestore {
     }
 
     match /portfolios/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
+      allow read: if signedIn();
       allow create: if isOwner(uid)
         && request.resource.data.keys().hasOnly(['cash', 'holdings', 'createdAt', 'updatedAt'])
         && request.resource.data.cash == 10000

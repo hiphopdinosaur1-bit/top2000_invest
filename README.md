@@ -80,3 +80,17 @@ Een speler voert e-mailadres in en krijgt een eenmalige link. Bij afronden op he
 - `settings/{settingId}` — spelinstellingen en marktstatus.
 
 De tracklijst 2025 staat in `src/data/top2000-2025.json` als bronbestand voor milestone 2. De bestaande Excel en HTML-lijst zijn vergeleken; de 2.000 regels komen overeen.
+
+## Multiplayer-uitbreiding (v5)
+
+Deze versie voegt toe:
+- Deelnemers-tab met live spelerslijst.
+- Klikbare spelersprofielen met saldo, aantal posities en volledige gekochte nummers.
+- Publieke `publicProfiles/{uid}`-documenten met alleen spelersnaam en profielfoto; e-mail blijft in `players/{uid}` privé.
+- Portfolio's zijn leesbaar voor ingelogde deelnemers zodat de groepsvergelijking werkt.
+- Bestaande accounts worden bij het inloggen automatisch aangevuld met een publiek profiel.
+- Portfolio-analyse met de grootste posities op basis van aankoopwaarde.
+
+**Firestore Rules opnieuw publiceren is verplicht.** Gebruik de meegeleverde `firestore.rules`. De regels geven ingelogde spelers leesrechten op `publicProfiles` en `portfolios`; spelers kunnen alleen hun eigen portfolio aanpassen volgens de bestaande aankoopvalidatie.
+
+De getoonde bedragen zijn op dit moment aankoopwaarde. De historische vermogensgrafiek en een echte rendementsranglijst worden pas betrouwbaar nadat de jaarlijkse Excel-import en herwaardering zijn gebouwd. Er wordt dus nog geen rendement gesimuleerd.

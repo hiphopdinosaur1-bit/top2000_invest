@@ -1,6 +1,6 @@
 # Top2000 Beleggingsspel — projectstatus
 
-## In deze versie
+## In deze versie (v5 multiplayer)
 - React + TypeScript + Vite frontend voor Vercel.
 - Firebase Authentication met e-mailinloglink.
 - Firestore playerprofielen en persoonlijke portfolio's.
@@ -10,7 +10,9 @@
 - Aankopen via Firestore-transactie; de transactie schrijft expliciet `lastPurchase` zodat Firestore Rules de exacte nieuwe positie en prijs kunnen controleren zonder een Set te indexeren.
 - Overzicht en markt zijn gescheiden in twee tabs: **Overzicht** en **Nummer kopen**.
 - Overzicht toont saldo, totaal van cash plus aankoopwaarde en de eigen posities.
-- De groepsvergelijking is nog een placeholder; er wordt geen niet-bestaande ranglijst of rendement gesimuleerd.
+- Multiplayer deelnemersoverzicht met klikbare portfolio-detailweergave. Publieke profielen staan apart van privéspelersgegevens; e-mailadressen worden niet gedeeld.
+- Groepslijst toont huidige portfolio's op basis van aankoopwaarde en aantal posities. Omdat de Top 2000-uitslag nog niet is geïmporteerd, is dit nadrukkelijk geen rendementranglijst.
+- Portfolio-analyse toont de verdeling van huidige aankoopwaarde; historische koersgrafiek volgt na jaarlijkse herwaarderingen.
 
 ## Belangrijk na installatie
 1. Vervang de bestanden in de GitHub-repository door de inhoud van deze projectmap.
@@ -22,11 +24,12 @@
 - Excel-upload van een nieuwe Top 2000, automatische matching en handmatige correcties.
 - Markt openen/sluiten op ingestelde datums.
 - Jaarlijkse herwaardering, uitgevallen nummers op nul zetten en doorschuiven van het vermogen naar het volgende seizoen.
-- Historie, groepsranglijst en vergelijkingsgrafieken.
+- Jaarlijkse historische vermogensgrafiek, rendementranglijst en vergelijkingsgrafieken.
 - Verkoop van posities (nog niet besloten/ontworpen).
 
 ## Datamodel
-- `players/{uid}`: displayName, email, optional photoData.
+- `players/{uid}`: privé displayName, email, optional photoData.
+- `publicProfiles/{uid}`: publieke displayName en profielfoto, zonder e-mailadres.
 - `portfolios/{uid}`: cash, holdings-map keyed by Top 2000 rank, lastPurchase metadata for rule validation.
 - `editions/{editionId}/tracks/{trackId}`: gereserveerd voor geïmporteerde edities.
 - `settings/{settingId}`: gereserveerd voor marktstatus en actieve editie.

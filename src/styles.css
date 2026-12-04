@@ -7,3 +7,40 @@
 
 /* Milestone 3: separate overview and market tabs */
 .app-tabs{display:flex;gap:8px;margin:0 0 18px;padding:5px;border:1px solid var(--line);border-radius:11px;background:#17161d;width:max-content;max-width:100%}.app-tab{height:42px;padding:0 17px;display:flex;align-items:center;gap:9px;border:1px solid transparent;border-radius:8px;background:transparent;color:#aaa5b1;font-size:11px;font-weight:700}.app-tab:hover{color:#fff;background:rgba(255,255,255,.035)}.app-tab.active{background:linear-gradient(100deg,rgba(223,65,111,.2),rgba(240,107,119,.09));border-color:rgba(232,76,120,.32);color:#ffd0dd}.app-tab.active svg{color:var(--pink)}.tab-count{font-size:9px;color:#a6a0ad;background:rgba(255,255,255,.07);padding:4px 6px;border-radius:5px}.overview-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(250px,.85fr);gap:14px;margin-top:14px;align-items:stretch}.overview-main,.overview-side{min-width:0}.overview-side h3{max-width:250px;line-height:1.25}.overview-placeholder{min-height:180px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:10px}.overview-placeholder strong{font-size:11px;color:#e5e0e8}.overview-placeholder p{font-size:10px;line-height:1.7;color:#96929d;margin:0;max-width:300px}.overview-placeholder .avatar-stack{margin:5px 0}.overview-placeholder .avatar-stack span{font-size:9px;font-weight:700}.holdings-empty{flex-wrap:wrap}.text-action{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:#f08ca8;font-size:10px;font-weight:700;padding:5px}.text-action:hover{color:#fff}.market-balance{display:flex;align-items:center;gap:10px;margin:19px 0 0;padding:12px 14px;border:1px solid rgba(115,199,162,.17);background:rgba(115,199,162,.045);border-radius:8px;color:#aaa5b1;font-size:10px}.market-balance strong{color:#a7e0c4;font:700 15px 'Space Grotesk'}.market-balance span:last-child{margin-left:auto;color:#898591}@media(max-width:800px){.overview-grid{grid-template-columns:1fr}.overview-side{min-height:220px}}@media(max-width:540px){.dashboard{padding-left:15px;padding-right:15px}.app-tabs{width:100%}.app-tab{flex:1;justify-content:center;padding:0 9px;font-size:10px}.market-balance{gap:7px;padding:10px;font-size:9px}.market-balance strong{font-size:12px}.overview-grid{gap:10px}}
+
+/* Multiplayer and portfolio analysis */
+.users-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;font-size:19px;line-height:1}
+.mini-standings{display:flex;flex-direction:column;gap:3px;margin:14px 0}
+.standing-row,.player-card-row{width:100%;display:flex;align-items:center;gap:11px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);padding:11px 5px;color:#f5f2f0;transition:background .18s}
+.standing-row:hover,.player-card-row:hover{background:rgba(255,255,255,.045)}
+.standing-place{width:24px;color:var(--orange);font-weight:800;font-size:12px;text-align:center;flex:none}
+.standing-row .avatar,.player-card-row .avatar{width:32px;height:32px;flex:none}
+.standing-name,.player-card-name{flex:1;min-width:0;font-size:12px;font-weight:650}
+.standing-row>strong{font-size:10px;color:var(--muted);font-weight:500;white-space:nowrap}
+.standing-row>svg,.player-card-row>svg{color:var(--pink);flex:none}
+.chart-panel{margin-top:18px;padding:24px}
+.allocation-list{display:flex;flex-direction:column;gap:13px;margin:20px 0 14px}
+.allocation-row{display:grid;grid-template-columns:minmax(120px,1.3fr) minmax(80px,2fr) auto;align-items:center;gap:14px;font-size:11px}
+.allocation-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d9d4dc}
+.allocation-row>strong{font-size:10px;white-space:nowrap}
+.allocation-track{height:8px;border-radius:20px;background:rgba(255,255,255,.07);overflow:hidden}
+.allocation-track i{height:100%;display:block;border-radius:20px;background:linear-gradient(90deg,var(--pink),var(--orange));min-width:2px}
+.chart-disclaimer{font-size:10px;line-height:1.6;color:var(--muted);margin:14px 0 0}
+.chart-empty{padding:42px 18px;text-align:center;color:var(--muted);font-size:12px}
+.players-panel{padding:25px;min-height:320px}
+.players-table{margin-top:16px;display:flex;flex-direction:column}
+.player-card-row{padding:14px 10px}
+.player-card-name strong,.player-card-value strong{display:block;font-size:12px}
+.player-card-name small,.player-card-value small{display:block;color:var(--muted);font-size:10px;margin-top:4px}
+.player-card-value{text-align:right;min-width:105px}
+.modal-backdrop{position:fixed;inset:0;z-index:20;background:rgba(5,5,9,.78);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px}
+.player-modal{position:relative;width:min(760px,100%);max-height:min(85vh,900px);overflow:auto;padding:28px;background:#1a1a22;border:1px solid var(--line);box-shadow:0 24px 80px rgba(0,0,0,.5)}
+.modal-close{position:absolute;right:17px;top:17px}
+.player-modal-head{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.player-modal-head .avatar{width:48px;height:48px}
+.player-modal-head h2{margin:4px 0 0;font-size:23px}
+.modal-stats{margin:14px 0 24px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.modal-stats .stat-card{min-width:0}
+.modal-stats .stat-value{font-size:20px}
+.modal-holdings{max-height:300px;overflow:auto}
+@media(max-width:700px){.allocation-row{grid-template-columns:minmax(90px,1fr) minmax(55px,1fr) auto;gap:8px}.players-panel,.chart-panel{padding:17px}.player-card-row{gap:7px}.player-card-value{min-width:80px}.player-modal{padding:20px}.modal-stats{gap:8px}.modal-stats .stat-value{font-size:16px}.standing-row>strong{display:none}}

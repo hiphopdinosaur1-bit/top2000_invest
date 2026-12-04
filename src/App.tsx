@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
-import { doc, onSnapshot } from 'firebase/firestore'
-import { ArrowUpRight, Camera, Check, Disc3, LogOut, Music2, RadioTower, Search, ShieldCheck, ShoppingCart, Sparkles, Wallet, X } from 'lucide-react'
+import { collection, doc, onSnapshot } from 'firebase/firestore'
+import { ArrowUpRight, Camera, Check, Disc3, LogOut, Music2, RadioTower, Search, ShieldCheck, ShoppingCart, Sparkles, Users, Wallet, X } from 'lucide-react'
 import { auth, db, firebaseConfigured, keepSessionOnDevice } from './lib/firebase'
 import { completeLogin, ensurePlayerProfile, isEmailLink, logout, savePlayerName, sendLoginLink } from './lib/auth'
 import { buyTrack, ensurePortfolio, STARTING_CAPITAL } from './lib/game'
 import { compressProfilePhoto, saveProfilePhoto } from './lib/profile'
 import tracks2025 from './data/top2000-2025.json'
-import type { Holding, PlayerProfile, Portfolio, Track } from './types'
+import type { Holding, PlayerProfile, Portfolio, Track, PublicPlayer, PlayerStanding } from './types'
 
 const tracks = tracks2025 as Track[]
 const money = (value: number) => `${Math.round(value).toLocaleString('nl-NL')} pt`
@@ -24,7 +24,10 @@ export default function App() {
   const [error, setError] = useState('')
   const [needsName, setNeedsName] = useState(false)
   const [query, setQuery] = useState('')
-  const [activeTab, setActiveTab] = useState<'overview' | 'market'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'market' | 'players'>('overview')
+  const [standings, setStandings] = useState<PlayerStanding[]>([])
+  const [selectedPlayer, setSelectedPlayer] = useState<PlayerStanding | null>(null)
+  const [playersLoading, setPlayersLoading] = useState(false)
   const [buyingRank, setBuyingRank] = useState<number | null>(null)
   const [marketNotice, setMarketNotice] = useState('')
   const [marketError, setMarketError] = useState('')
@@ -38,16 +41,41 @@ export default function App() {
     void keepSessionOnDevice()
     let profileUnsubscribe: (() => void) | undefined
     let portfolioUnsubscribe: (() => void) | undefined
+    let publicProfilesUnsubscribe: (() => void) | undefined
+    let portfoliosUnsubscribe: (() => void) | undefined
     const unsubscribe = onAuthStateChanged(firebaseAuth, (currentUser) => {
       profileUnsubscribe?.()
       portfolioUnsubscribe?.()
+      publicProfilesUnsubscribe?.()
+      portfoliosUnsubscribe?.()
       profileUnsubscribe = undefined
       portfolioUnsubscribe = undefined
+      publicProfilesUnsubscribe = undefined
+      portfoliosUnsubscribe = undefined
       setUser(currentUser)
       setProfile(null)
       setPortfolio(null)
       setNeedsName(false)
       if (currentUser) {
+        void ensurePlayerProfile(currentUser).catch((e) => setError(errorMessage(e)))
+        setPlayersLoading(true)
+        const publicProfiles = new Map<string, PublicPlayer>()
+        const publicPortfolios = new Map<string, Portfolio>()
+        const publishStandings = () => {
+          const rows: PlayerStanding[] = []
+          publicProfiles.forEach((publicProfile, uid) => {
+            const playerPortfolio = publicPortfolios.get(uid)
+            if (playerPortfolio) rows.push({ uid, profile: publicProfile, portfolio: playerPortfolio })
+          })
+          rows.sort((a, b) => {
+            const aValue = a.portfolio.cash + Object.values(a.portfolio.holdings ?? {}).reduce((n, h) => n + h.price, 0)
+            const bValue = b.portfolio.cash + Object.values(b.portfolio.holdings ?? {}).reduce((n, h) => n + h.price, 0)
+            return bValue - aValue || Object.keys(b.portfolio.holdings ?? {}).length - Object.keys(a.portfolio.holdings ?? {}).length
+          })
+          setStandings(rows); setPlayersLoading(false)
+        }
+        publicProfilesUnsubscribe = onSnapshot(collection(firestore, 'publicProfiles'), (snap) => { snap.docs.forEach(d => publicProfiles.set(d.id, d.data() as PublicPlayer)); publishStandings() }, (e) => { setError(errorMessage(e)); setPlayersLoading(false) })
+        portfoliosUnsubscribe = onSnapshot(collection(firestore, 'portfolios'), (snap) => { snap.docs.forEach(d => publicPortfolios.set(d.id, d.data() as Portfolio)); publishStandings() }, (e) => { setError(errorMessage(e)); setPlayersLoading(false) })
         profileUnsubscribe = onSnapshot(doc(firestore, 'players', currentUser.uid), (snap) => {
           if (snap.exists()) { setProfile(snap.data() as PlayerProfile); setNeedsName(false) }
           else { setProfile(null); setNeedsName(true) }
@@ -58,10 +86,13 @@ export default function App() {
           else void ensurePortfolio(currentUser.uid).catch((e) => setError(errorMessage(e)))
         }, (e) => setError(errorMessage(e)))
       } else {
+        setStandings([])
+        setPlayersLoading(false)
+        setSelectedPlayer(null)
         setLoading(false)
       }
     })
-    return () => { unsubscribe(); profileUnsubscribe?.(); portfolioUnsubscribe?.() }
+    return () => { unsubscribe(); profileUnsubscribe?.(); portfolioUnsubscribe?.(); publicProfilesUnsubscribe?.(); portfoliosUnsubscribe?.() }
   }, [])
 
   useEffect(() => {
@@ -86,6 +117,9 @@ export default function App() {
   const invested = holdingList.reduce((sum, item) => sum + item.price, 0)
   const cash = portfolio?.cash ?? STARTING_CAPITAL
   const totalWealth = cash + invested
+  const selectedHoldings = selectedPlayer ? Object.values(selectedPlayer.portfolio.holdings ?? {}).sort((a, b) => a.rank - b.rank) : []
+  const selectedInvested = selectedHoldings.reduce((sum, item) => sum + item.price, 0)
+  const selectedWealth = selectedPlayer ? selectedPlayer.portfolio.cash + selectedInvested : 0
 
   async function handleSendLink(e: FormEvent) {
     e.preventDefault(); setError(''); setNotice(''); setBusy(true)
@@ -154,6 +188,7 @@ export default function App() {
       <nav className="app-tabs" aria-label="Hoofdnavigatie">
         <button className={activeTab === 'overview' ? 'app-tab active' : 'app-tab'} onClick={() => setActiveTab('overview')}><Wallet size={16}/> Overzicht</button>
         <button className={activeTab === 'market' ? 'app-tab active' : 'app-tab'} onClick={() => setActiveTab('market')}><ShoppingCart size={16}/> Nummer kopen <span className="tab-count">2.000</span></button>
+        <button className={activeTab === 'players' ? 'app-tab active' : 'app-tab'} onClick={() => setActiveTab('players')}><Users size={16}/> Deelnemers <span className="tab-count">{standings.length}</span></button>
       </nav>
       {activeTab === 'overview' ? <>
         <section className="stats-grid"><div className="stat-card main-stat"><div className="stat-label"><Wallet size={16}/> TOTAAL VERMOGEN</div><div className="stat-value">{money(totalWealth).replace(' pt','')} <small>pt</small></div><div className="stat-foot"><span className="neutral-tag">CASH + AANKOOPWAARDE</span><span>Koers volgt na uitslag</span></div></div><div className="stat-card"><div className="stat-label"><Wallet size={16}/> VRIJ SALDO</div><div className="stat-value">{money(cash).replace(' pt','')} <small>pt</small></div><div className="stat-foot">Beschikbaar om te beleggen</div></div><div className="stat-card"><div className="stat-label"><Disc3 size={16}/> POSITIES</div><div className="stat-value">{holdingList.length} <small>nummers</small></div><div className="stat-foot">Aankoopwaarde: {money(invested)}</div></div></section>
@@ -161,9 +196,10 @@ export default function App() {
           <div className="panel overview-main"><div className="panel-heading"><div><div className="eyebrow">JOUW SELECTIE</div><h3>In je portfolio</h3></div><span className="track-count">{holdingList.length} / 2.000 posities</span></div>
             {holdingList.length ? <div className="holdings-list">{holdingList.map((holding: Holding) => <div className="track-row" key={holding.rank}><span className="track-rank">{String(holding.rank).padStart(4,'0')}</span><span className="track-disc"><Music2 size={15}/></span><span className="track-name"><strong>{holding.title}</strong><small>{holding.artist} · {holding.year ?? 'Onbekend jaar'}</small></span><span className="track-price">{money(holding.price)}</span></div>)}</div> : <div className="holdings-empty"><Disc3 size={22}/><span>Je portfolio is nog leeg. Koop je eerste nummer via de markt.</span><button className="text-action" onClick={() => setActiveTab('market')}>Naar de markt <ArrowUpRight size={14}/></button></div>}
           </div>
-          <div className="panel overview-side"><div className="eyebrow">GROEPSOVERZICHT</div><h3>Hoe gaat het met de anderen?</h3><div className="overview-placeholder"><div className="avatar-stack"><span>♪</span><span>♫</span><span>2000</span></div><strong>De ranglijst volgt in de volgende uitbreiding.</strong><p>Je portfolio en saldo worden al bijgehouden. Zodra spelers zich aansluiten, kunnen we vermogen en rendement vergelijken.</p></div></div>
+          <div className="panel overview-side"><div className="eyebrow">GROEPSOVERZICHT</div><h3>Hoe gaat het met de anderen?</h3><div className="mini-standings">{standings.slice(0,5).map((player, index) => <button className="standing-row" key={player.uid} onClick={() => setSelectedPlayer(player)}><span className="standing-place">{index + 1}</span><Avatar profile={{ displayName: player.profile.displayName, email: null, photoData: player.profile.photoData }}/><span className="standing-name">{player.profile.displayName}{player.uid === user.uid ? ' (jij)' : ''}</span><strong>{Object.keys(player.portfolio.holdings ?? {}).length} nummers</strong><ArrowUpRight size={14}/></button>)}{playersLoading && <p className="muted">Deelnemers laden…</p>}{!playersLoading && standings.length === 0 && <p className="muted">Er zijn nog geen andere deelnemers zichtbaar.</p>}</div><button className="text-action" onClick={() => setActiveTab('players')}>Bekijk alle deelnemers <ArrowUpRight size={14}/></button></div>
         </section>
-      </> : <section className="market-panel panel" id="markt"><div className="market-title-row"><div><div className="eyebrow"><ShoppingCart size={14}/> DE TOP 2000-MARKT</div><h2>Koop je favorieten.</h2><p className="muted">Kies uit alle 2.000 nummers van de Top 2000 van 2025. De prijs is gebaseerd op de oorspronkelijke notering.</p></div><div className="market-total"><strong>{holdingList.length}</strong><small>in je portfolio</small></div></div>
+        <section className="panel chart-panel"><div className="panel-heading"><div><div className="eyebrow">PORTFOLIO-ANALYSE</div><h3>Verdeling van je beleggingen</h3></div><span className="track-count">Aankoopwaarde</span></div>{holdingList.length ? <div className="allocation-list">{[...holdingList].sort((a,b)=>b.price-a.price).slice(0,8).map(item => <div className="allocation-row" key={item.rank}><span>#{item.rank} · {item.title}</span><div className="allocation-track"><i style={{width: `${invested ? item.price / invested * 100 : 0}%`}}/></div><strong>{money(item.price)}</strong></div>)}</div> : <div className="chart-empty">Koop nummers om de verdeling van je portfolio te zien.</div>}<p className="chart-disclaimer">Een historische vermogensgrafiek verschijnt zodra de eerste jaarlijkse herwaardering is opgeslagen. Er wordt nu geen rendement verzonnen.</p></section>
+      </> : activeTab === 'players' ? <section className="panel players-panel"><div className="panel-heading"><div><div className="eyebrow">DE VRIENDENGROEP</div><h2>Deelnemers</h2><p className="muted">Bekijk wie er meedoet en open een portfolio.</p></div><span className="track-count">{standings.length} spelers</span></div>{playersLoading ? <div className="chart-empty">Deelnemers laden…</div> : standings.length ? <div className="players-table">{standings.map((player,index) => { const playerHoldings = Object.values(player.portfolio.holdings ?? {}); const playerInvested = playerHoldings.reduce((n,h)=>n+h.price,0); const wealth = player.portfolio.cash + playerInvested; return <button className="player-card-row" key={player.uid} onClick={() => setSelectedPlayer(player)}><span className="standing-place">{index+1}</span><Avatar profile={{displayName:player.profile.displayName,email:null,photoData:player.profile.photoData}}/><span className="player-card-name"><strong>{player.profile.displayName}{player.uid === user.uid ? ' (jij)' : ''}</strong><small>{playerHoldings.length} posities · {money(player.portfolio.cash)} vrij</small></span><span className="player-card-value"><strong>{money(wealth)}</strong><small>Aankoopwaarde</small></span><ArrowUpRight size={17}/></button>})}</div> : <div className="chart-empty">Nog geen deelnemers gevonden. Deel de website met je groep.</div>}</section> : <section className="market-panel panel" id="markt"><div className="market-title-row"><div><div className="eyebrow"><ShoppingCart size={14}/> DE TOP 2000-MARKT</div><h2>Koop je favorieten.</h2><p className="muted">Kies uit alle 2.000 nummers van de Top 2000 van 2025. De prijs is gebaseerd op de oorspronkelijke notering.</p></div><div className="market-total"><strong>{holdingList.length}</strong><small>in je portfolio</small></div></div>
         <div className="market-balance"><span>Beschikbaar saldo</span><strong>{money(cash)}</strong><span>{holdingList.length} nummers in bezit</span></div>
         <div className="market-toolbar"><div className="search-box"><Search size={17}/><input aria-label="Zoek in de Top 2000" value={query} onChange={e => setQuery(e.target.value)} placeholder="Zoek op nummer, titel, artiest of jaartal…"/><span>{filteredTracks.length.toLocaleString('nl-NL')} resultaten</span>{query && <button className="clear-search" onClick={() => setQuery('')} aria-label="Zoekopdracht wissen"><X size={15}/></button>}</div><div className="market-hint">Scroll door de lijst om alle nummers te bekijken</div></div>
         {marketNotice && <div className="notice success market-message"><Check size={15}/>{marketNotice}</div>}{marketError && <div className="notice error market-message">{marketError}</div>}
@@ -175,6 +211,7 @@ export default function App() {
         }) : <div className="no-results">Geen nummers gevonden. Probeer een andere zoekterm.</div>}</div>
         <div className="market-footer"><span>PRIJS = 2001 − NOTERING</span><span>Je kunt ieder nummer één keer per seizoen kopen.</span></div>
       </section>}
+      {selectedPlayer && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedPlayer(null)}><section className="player-modal panel" role="dialog" aria-modal="true" aria-label={`Portfolio van ${selectedPlayer.profile.displayName}`} onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setSelectedPlayer(null)} aria-label="Sluiten"><X size={18}/></button><div className="player-modal-head"><Avatar profile={{displayName:selectedPlayer.profile.displayName,email:null,photoData:selectedPlayer.profile.photoData}}/><div><div className="eyebrow">PORTFOLIO VAN</div><h2>{selectedPlayer.profile.displayName}</h2></div></div><div className="stats-grid modal-stats"><div className="stat-card"><div className="stat-label">TOTAAL VERMOGEN</div><div className="stat-value">{money(selectedWealth)}</div></div><div className="stat-card"><div className="stat-label">VRIJ SALDO</div><div className="stat-value">{money(selectedPlayer.portfolio.cash)}</div></div><div className="stat-card"><div className="stat-label">POSITIES</div><div className="stat-value">{selectedHoldings.length}</div></div></div><h3>Bezit</h3>{selectedHoldings.length ? <div className="holdings-list modal-holdings">{selectedHoldings.map(h => <div className="track-row" key={h.rank}><span className="track-rank">{String(h.rank).padStart(4,'0')}</span><span className="track-name"><strong>{h.title}</strong><small>{h.artist}</small></span><span className="track-price">{money(h.price)}</span></div>)}</div> : <p className="muted">Deze speler heeft nog geen nummers gekocht.</p>}<p className="chart-disclaimer">Waarden zijn gebaseerd op aankoopprijzen. Rendement wordt zichtbaar na de jaarlijkse uitslag.</p></section></div>}
       <footer className="app-footer"><span>TOP<span className="brand-accent">2000</span> BELEGGINGSSPEL</span><span>GEEN ECHT GELD · WEL SERIEUZE MUZIEKSMAAK</span></footer>
     </main>}
   </div>

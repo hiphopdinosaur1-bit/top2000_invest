@@ -53,6 +53,14 @@ export async function ensurePlayerProfile(user: User, displayName?: string) {
       updatedAt: serverTimestamp(),
     })
   }
+  const playerData = existing.exists() ? existing.data() : { displayName: displayName?.trim(), photoData: null }
+  if (playerData.displayName) {
+    await setDoc(doc(db, 'publicProfiles', user.uid), {
+      displayName: playerData.displayName,
+      photoData: playerData.photoData ?? null,
+      updatedAt: serverTimestamp(),
+    }, { merge: true })
+  }
   return true
 }
 
@@ -66,6 +74,7 @@ export async function savePlayerName(user: User, displayName: string) {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   }, { merge: true })
+  await setDoc(doc(db, 'publicProfiles', user.uid), { displayName: name, updatedAt: serverTimestamp() }, { merge: true })
 }
 
 export async function logout() {
