@@ -14,7 +14,7 @@ service cloud.firestore {
     }
     function playerActive() {
       return !exists(/databases/$(database)/documents/players/$(request.auth.uid))
-        || get(/databases/$(database)/documents/players/$(request.auth.uid)).data.isBlocked != true;
+        || get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('isBlocked', false) != true;
     }
     function validPortfolioPurchase() {
       let oldHoldings = resource.data.holdings;
