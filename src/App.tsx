@@ -31,11 +31,13 @@ export default function App() {
   const photoInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (!auth || !db) { setLoading(false); return }
+    const firebaseAuth = auth
+    const firestore = db
+    if (!firebaseAuth || !firestore) { setLoading(false); return }
     void keepSessionOnDevice()
     let profileUnsubscribe: (() => void) | undefined
     let portfolioUnsubscribe: (() => void) | undefined
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const unsubscribe = onAuthStateChanged(firebaseAuth, (currentUser) => {
       profileUnsubscribe?.()
       portfolioUnsubscribe?.()
       profileUnsubscribe = undefined
@@ -45,12 +47,12 @@ export default function App() {
       setPortfolio(null)
       setNeedsName(false)
       if (currentUser) {
-        profileUnsubscribe = onSnapshot(doc(db, 'players', currentUser.uid), (snap) => {
+        profileUnsubscribe = onSnapshot(doc(firestore, 'players', currentUser.uid), (snap) => {
           if (snap.exists()) { setProfile(snap.data() as PlayerProfile); setNeedsName(false) }
           else { setProfile(null); setNeedsName(true) }
           setLoading(false)
         }, (e) => { setError(errorMessage(e)); setLoading(false) })
-        portfolioUnsubscribe = onSnapshot(doc(db, 'portfolios', currentUser.uid), (snap) => {
+        portfolioUnsubscribe = onSnapshot(doc(firestore, 'portfolios', currentUser.uid), (snap) => {
           if (snap.exists()) setPortfolio(snap.data() as Portfolio)
           else void ensurePortfolio(currentUser.uid).catch((e) => setError(errorMessage(e)))
         }, (e) => setError(errorMessage(e)))
