@@ -124,3 +124,16 @@ Verwijder het document `admins/{uid}` om beheerrechten weer in te trekken. Maak 
 - Exacte matches worden automatisch gekoppeld; afwijkende of nieuwe nummers komen in een correctielijst. De beheerder kan per regel een vorige notering kiezen of `Nieuw / geen match`.
 - Opslaan schrijft een concepteditie naar `editions/{editionId}` met 2.000 trackdocumenten onder `tracks/`. Dit verandert de actieve markt en bestaande portefeuilles nog niet. Jaarlijkse herwaardering en activeren van de nieuwe editie zijn fase 5.
 - Nieuwe dependency: `xlsx`. Na het vervangen van bestanden moet Vercel de dependency installeren via `package.json`.
+
+## v8 — officiële Top 2000-uitstraling, verkoopregels en beheerstatus
+
+- Het officiële NPO Radio 2 Top 2000-logo is opgenomen als `public/top2000-logo.png`.
+- De roze accentkleur is vervangen door een Top 2000-rood, met behoud van de donkere investeringsdashboardstijl.
+- De tab Beheer is zichtbaar voor ingelogde gebruikers. Zonder admin-rechten toont deze tab een veilige instelpagina met de eigen UID; er kan vanuit de browser geen admin-recht worden toegekend.
+- Verkoopregels controleren expliciet dat de verkochte positie uit de holdings verdwijnt, dat het saldo met de verkoopprijs stijgt en dat een bijbehorende verkooptransactie in dezelfde Firestore-transactie wordt geregistreerd.
+- Fase 4-import voorkomt dat hetzelfde oude nummer aan meerdere nieuwe noteringen wordt gekoppeld.
+
+### Beheerder activeren
+Maak in Firestore `admins/{UID}` aan met veld `enabled` (boolean) = `true`. De app controleert momenteel het bestaan van het document; het veld is bedoeld als leesbare statusmarkering. Log daarna opnieuw in of ververs de app.
+
+**Let op:** publiceer de meegeleverde `firestore.rules` opnieuw. Als oude regels actief blijven, kunnen verkooptransacties nog steeds worden geweigerd.

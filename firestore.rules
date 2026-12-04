@@ -4,7 +4,9 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
     function isAdmin() {
-      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true;
     }
     function marketOpen() {
       return !exists(/databases/$(database)/documents/settings/game)
@@ -44,6 +46,7 @@ service cloud.firestore {
         && sale.price is int && sale.price >= 1 && rankKey == string(sale.rank)
         && oldHoldings.size() == newHoldings.size() + 1
         && oldHoldings.keys().hasAll(newHoldings.keys()) && oldHoldings.keys().hasAny([rankKey])
+        && !newHoldings.keys().hasAny([rankKey])
         && oldHolding.rank == sale.rank && oldHolding.price == sale.price
         && request.resource.data.cash == resource.data.cash + sale.price;
     }
@@ -88,8 +91,8 @@ service cloud.firestore {
       allow update: if isAdmin() || (isOwner(uid) && playerActive() && marketOpen()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cash', 'holdings', 'updatedAt', 'lastPurchase', 'lastSale'])
         && request.resource.data.diff(resource.data).affectedKeys().hasAll(['cash', 'holdings'])
-        && ((request.resource.data.lastPurchase != resource.data.get('lastPurchase', null) && validPortfolioPurchase())
-          || (request.resource.data.lastSale != resource.data.get('lastSale', null) && validPortfolioSale())));
+        && ((request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastPurchase']) && validPortfolioPurchase())
+          || (request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSale']) && validPortfolioSale())));
       allow delete: if isAdmin();
     }
     match /transactions/{transactionId} {
