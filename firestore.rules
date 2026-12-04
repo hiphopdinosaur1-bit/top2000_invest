@@ -95,6 +95,11 @@ service cloud.firestore {
           || (request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSale']) && validPortfolioSale())));
       allow delete: if isAdmin();
     }
+    match /portfolioHistory/{uid}/editions/{editionId} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
     match /transactions/{transactionId} {
       allow read: if signedIn() && (resource.data.playerId == request.auth.uid || isAdmin());
       allow create: if signedIn()

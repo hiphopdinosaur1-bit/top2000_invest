@@ -137,3 +137,14 @@ Verwijder het document `admins/{uid}` om beheerrechten weer in te trekken. Maak 
 Maak in Firestore `admins/{UID}` aan met veld `enabled` (boolean) = `true`. De app controleert momenteel het bestaan van het document; het veld is bedoeld als leesbare statusmarkering. Log daarna opnieuw in of ververs de app.
 
 **Let op:** publiceer de meegeleverde `firestore.rules` opnieuw. Als oude regels actief blijven, kunnen verkooptransacties nog steeds worden geweigerd.
+
+
+## Testen van de jaarovergang (v8.3)
+1. Deploy deze versie en publiceer ook de bijgewerkte `firestore.rules` in Firebase.
+2. Gebruik verse testaccounts (of lege testportefeuilles). Eerdere v8.2-aankopen waren gebaseerd op de 2025-ranglijst en mogen niet als 2024-posities worden geïnterpreteerd.
+3. De markt start op de Top 2000 van 2024.
+4. Open Beheer en upload de Top 2000 van 2025. Controleer alle onzekere matches en sla de editie op als concept.
+5. Klik daarna pas op **Jaarovergang uitvoeren**. De app archiveert de oude portefeuilles, herwaardeert gematchte nummers op basis van hun nieuwe rang, laat uitvallers uit de actieve portefeuille verdwijnen (waarde nul), activeert de nieuwe lijst en houdt de markt gesloten.
+6. Controleer de portefeuilles en open daarna de markt handmatig.
+
+De jaarovergang is een admin-actie en niet automatisch bij upload. De archieven staan in `portfolioHistory/{uid}/editions/{editionId}`.
