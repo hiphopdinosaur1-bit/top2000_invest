@@ -19,4 +19,5 @@ export type Portfolio = {
   holdings: Record<string, Holding>
   createdAt?: unknown
   updatedAt?: unknown
+  lastPurchase?: { rankKey: string; rank: number; price: number }
 }

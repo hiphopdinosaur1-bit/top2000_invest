@@ -2,7 +2,7 @@
 
 Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. De app wordt gehost op Vercel, de broncode staat op GitHub en Firebase verzorgt e-mail-link-authenticatie en Firestore.
 
-## Wat zit in deze eerste milestone?
+## Wat zit in deze versie?
 
 - Nieuwe React/Vite-projectbasis, geschikt voor Vercel.
 - Firebase initialisatie via Vite environment variables.
@@ -11,9 +11,12 @@ Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. D
 - Spelersprofiel gekoppeld aan Firebase UID.
 - Firestore beveiligingsregels als startpunt; spelers kunnen hun eigen profiel lezen en beheren, maar kunnen niet zelf saldo's of portfolio's aanpassen.
 - De volledige Top 2000 2025-lijst als gecontroleerde JSON-dataset (2.000 tracks), met prijs `2001 - rank`.
-- Eerste dashboard-shell met persoonlijke accountweergave.
+- Markt met alle 2.000 nummers, zoeken en kopen.
+- Portfolio en saldo per speler, met aankopen via Firestore-transacties.
+- Navigatie met aparte tabs voor Overzicht en Nummer kopen.
+- Overzicht van eigen saldo en posities.
 
-Nog niet inbegrepen: handelen, portfolio-mutaties, groepsranglijst, admin-upload en jaarafrekening. Die komen in volgende milestones. Er wordt in deze milestone nog geen saldo of transactie naar Firestore geschreven.
+Nog niet inbegrepen: echte groepsranglijst, admin-upload en jaarlijkse herwaardering.
 
 ## 1. Upload naar GitHub
 
@@ -72,7 +75,7 @@ Een speler voert e-mailadres in en krijgt een eenmalige link. Bij afronden op he
 
 - `players/{uid}` — zichtbare spelersnaam en accountmetadata.
 - `editions/{year}/tracks/{trackId}` — jaarlijkse tracklijst.
-- `portfolios/{uid}` — portfolio- en saldo-overzicht; alleen server/admin mag schrijven.
+- `portfolios/{uid}` — portfolio- en saldo-overzicht; de speler mag uitsluitend een gecontroleerde aankoop doen. De regels controleren saldoverlaging, rang, prijs en exact één nieuwe positie.
 - `transactions/{transactionId}` — transactielog; alleen server/admin mag schrijven.
 - `settings/{settingId}` — spelinstellingen en marktstatus.
 

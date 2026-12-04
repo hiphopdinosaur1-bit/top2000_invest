@@ -5,22 +5,29 @@ service cloud.firestore {
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
     function isAdmin() { return signedIn() && request.auth.token.admin == true; }
 
-    // A purchase may only reduce cash and add exactly one new holding.
-    // Firestore Rules Sets cannot be indexed, so validate the set difference
-    // without trying to read addedKeys[0]. The client transaction determines
-    // the exact track and price; the rules enforce the balance/one-time limits.
     function validPortfolioPurchase() {
       let oldHoldings = resource.data.holdings;
       let newHoldings = request.resource.data.holdings;
-      let addedKeys = newHoldings.keys().difference(oldHoldings.keys());
-      let cashSpent = resource.data.cash - request.resource.data.cash;
+      let purchase = request.resource.data.lastPurchase;
+      let rankKey = purchase.rankKey;
+      let holding = newHoldings[rankKey];
       return oldHoldings is map
         && newHoldings is map
+        && purchase is map
+        && purchase.keys().hasOnly(['rankKey', 'rank', 'price'])
+        && purchase.keys().hasAll(['rankKey', 'rank', 'price'])
+        && rankKey is string
+        && purchase.rank is int
+        && purchase.rank >= 1
+        && purchase.rank <= 2000
+        && rankKey == string(purchase.rank)
+        && purchase.price == (2001 - purchase.rank)
         && newHoldings.size() == oldHoldings.size() + 1
         && newHoldings.keys().hasAll(oldHoldings.keys())
-        && addedKeys.size() == 1
-        && cashSpent >= 1
-        && cashSpent <= 2000
+        && !oldHoldings.keys().hasAny([rankKey])
+        && holding.rank == purchase.rank
+        && holding.price == purchase.price
+        && request.resource.data.cash == resource.data.cash - purchase.price
         && request.resource.data.cash >= 0;
     }
 
@@ -64,8 +71,8 @@ service cloud.firestore {
         && request.resource.data.holdings is map
         && request.resource.data.holdings.size() == 0;
       allow update: if isOwner(uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cash', 'holdings', 'updatedAt'])
-        && request.resource.data.diff(resource.data).affectedKeys().hasAll(['cash', 'holdings'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cash', 'holdings', 'updatedAt', 'lastPurchase'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasAll(['cash', 'holdings', 'lastPurchase'])
         && validPortfolioPurchase();
       allow delete: if isAdmin();
     }
