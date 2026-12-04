@@ -1,0 +1,74 @@
+import {
+  isSignInWithEmailLink,
+  sendSignInLinkToEmail,
+  signInWithEmailLink,
+  signOut,
+  type User,
+} from 'firebase/auth'
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { auth, db, keepSessionOnDevice } from './firebase'
+
+const EMAIL_KEY = 'top2000-email-for-signin'
+
+function requireFirebase() {
+  if (!auth || !db) throw new Error('Firebase is nog niet geconfigureerd. Vul eerst de Vercel-omgevingsvariabelen in.')
+  return { auth, db }
+}
+
+export async function sendLoginLink(email: string) {
+  const { auth } = requireFirebase()
+  await keepSessionOnDevice()
+  const normalizedEmail = email.trim().toLowerCase()
+  const settings = { url: `${window.location.origin}/login`, handleCodeInApp: true }
+  await sendSignInLinkToEmail(auth, normalizedEmail, settings)
+  window.localStorage.setItem(EMAIL_KEY, normalizedEmail)
+}
+
+export function isEmailLink(url = window.location.href) {
+  return Boolean(auth && isSignInWithEmailLink(auth, url))
+}
+
+export async function completeLogin(emailInput?: string) {
+  const { auth, db } = requireFirebase()
+  const email = (emailInput || window.localStorage.getItem(EMAIL_KEY) || '').trim().toLowerCase()
+  if (!email) throw new Error('Vul het e-mailadres in waarop je de inloglink hebt ontvangen.')
+  await keepSessionOnDevice()
+  const credential = await signInWithEmailLink(auth, email, window.location.href)
+  window.localStorage.removeItem(EMAIL_KEY)
+  window.history.replaceState({}, document.title, '/login')
+  await ensurePlayerProfile(credential.user)
+  return credential.user
+}
+
+export async function ensurePlayerProfile(user: User, displayName?: string) {
+  const { db } = requireFirebase()
+  const ref = doc(db, 'players', user.uid)
+  const existing = await getDoc(ref)
+  if (!existing.exists()) {
+    if (!displayName?.trim()) return false
+    await setDoc(ref, {
+      displayName: displayName.trim(),
+      email: user.email ?? null,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  }
+  return true
+}
+
+export async function savePlayerName(user: User, displayName: string) {
+  const { db } = requireFirebase()
+  const name = displayName.trim()
+  if (name.length < 2 || name.length > 24) throw new Error('Kies een naam van 2 tot 24 tekens.')
+  await setDoc(doc(db, 'players', user.uid), {
+    displayName: name,
+    email: user.email ?? null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }, { merge: true })
+}
+
+export async function logout() {
+  const { auth } = requireFirebase()
+  await signOut(auth)
+}

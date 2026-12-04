@@ -1,0 +1,79 @@
+# Top 2000 Beleggingsspel
+
+Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. De app wordt gehost op Vercel, de broncode staat op GitHub en Firebase verzorgt e-mail-link-authenticatie en Firestore.
+
+## Wat zit in deze eerste milestone?
+
+- Nieuwe React/Vite-projectbasis, geschikt voor Vercel.
+- Firebase initialisatie via Vite environment variables.
+- Wachtwoordloze e-mail-link login.
+- Lokale Firebase-sessie blijft op het apparaat actief; inloggen op een ander apparaat met hetzelfde e-mailadres haalt hetzelfde account op.
+- Spelersprofiel gekoppeld aan Firebase UID.
+- Firestore beveiligingsregels als startpunt; spelers kunnen hun eigen profiel lezen en beheren, maar kunnen niet zelf saldo's of portfolio's aanpassen.
+- De volledige Top 2000 2025-lijst als gecontroleerde JSON-dataset (2.000 tracks), met prijs `2001 - rank`.
+- Eerste dashboard-shell met persoonlijke accountweergave.
+
+Nog niet inbegrepen: handelen, portfolio-mutaties, groepsranglijst, admin-upload en jaarafrekening. Die komen in volgende milestones. Er wordt in deze milestone nog geen saldo of transactie naar Firestore geschreven.
+
+## 1. Upload naar GitHub
+
+1. Download en pak `top2000-invest-app.zip` uit.
+2. Open de repository `hiphopdinosaur1-bit/top2000_invest`.
+3. Upload **de inhoud** van de map, dus `package.json`, `index.html`, `src/`, enzovoort. Upload niet alleen de ZIP zelf en voorkom een extra geneste map.
+4. Commit de bestanden naar de `main`-branch.
+5. Vercel zal de nieuwe commit automatisch deployen.
+
+Vercel buildinstellingen:
+- Framework preset: **Vite** (of Other als Vite niet automatisch wordt herkend)
+- Build command: `npm run build`
+- Output directory: `dist`
+- Install command: `npm install`
+
+## 2. Firebase webconfig ophalen
+
+Firebase Console → project `top2000-beleggingsspel` → tandwiel → Project settings → General → Your apps → de geregistreerde webapp → SDK setup/configuration → Config.
+
+Gebruik de waarden uit het `firebaseConfig`-object. De `apiKey` van de Firebase Web SDK is bedoeld om de clientapp te identificeren; zet nooit een service-account private key in deze frontend.
+
+## 3. Vercel environment variables
+
+Vercel → project `top2000_invest` → Settings → Environment Variables. Voeg onderstaande variabelen toe voor Production, Preview en Development:
+
+| Naam | Waarde |
+|---|---|
+| `VITE_FIREBASE_API_KEY` | `apiKey` uit Firebase config |
+| `VITE_FIREBASE_AUTH_DOMAIN` | `authDomain` |
+| `VITE_FIREBASE_PROJECT_ID` | `projectId` |
+| `VITE_FIREBASE_STORAGE_BUCKET` | `storageBucket` |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | `messagingSenderId` |
+| `VITE_FIREBASE_APP_ID` | `appId` |
+
+Na toevoegen: Vercel → Deployments → Redeploy (of maak een nieuwe commit).
+
+Voor lokaal testen: kopieer `.env.example` naar `.env.local` en vul dezelfde waarden in. `.env.local` staat in `.gitignore` en mag niet naar GitHub.
+
+## 4. Firebase Authentication
+
+Firebase Console → Authentication → Settings → Authorized domains. Voeg het Vercel-domein toe, bijvoorbeeld `top2000-invest.vercel.app` (gebruik de exacte domeinnaam van je Vercel-project). Voeg eventueel later je eigen domein toe.
+
+Authentication → Sign-in method: **Email/Password** en de suboptie **Email link (passwordless sign-in)** moeten ingeschakeld zijn.
+
+## 5. Firestore rules publiceren
+
+Firebase Console → Firestore Database → Rules. Vervang de regels door de inhoud van `firestore.rules` en klik op Publish.
+
+De regels gebruiken een Firebase custom claim `admin` voor beheerders. Er is bewust nog geen beheerder automatisch aangewezen vanuit de browser. Dat doen we veilig in een latere beheerderstap met een vertrouwde serveromgeving. Tot die tijd kunnen gebruikers geen admin-acties uitvoeren.
+
+## 6. Firebase magic-link gedrag
+
+Een speler voert e-mailadres in en krijgt een eenmalige link. Bij afronden op hetzelfde apparaat/browser wordt het e-mailadres lokaal herkend. Bij openen op een ander apparaat vraagt de app het e-mailadres opnieuw. Firebase Authentication koppelt beide apparaten aan dezelfde UID. De browser bewaart de sessie lokaal zodat de speler niet bij ieder bezoek opnieuw hoeft in te loggen.
+
+## Database-structuur (basis)
+
+- `players/{uid}` — zichtbare spelersnaam en accountmetadata.
+- `editions/{year}/tracks/{trackId}` — jaarlijkse tracklijst.
+- `portfolios/{uid}` — portfolio- en saldo-overzicht; alleen server/admin mag schrijven.
+- `transactions/{transactionId}` — transactielog; alleen server/admin mag schrijven.
+- `settings/{settingId}` — spelinstellingen en marktstatus.
+
+De tracklijst 2025 staat in `src/data/top2000-2025.json` als bronbestand voor milestone 2. De bestaande Excel en HTML-lijst zijn vergeleken; de 2.000 regels komen overeen.
