@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
-import { collection, doc, getDoc, getDocs, onSnapshot, query, where, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, onSnapshot, query as firestoreQuery, where, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
 import { ArrowUpRight, Camera, Check, Disc3, FileSpreadsheet, LogOut, Music2, Search, ShieldCheck, ShoppingCart, Sparkles, Users, Wallet, X, Upload, AlertTriangle, CircleHelp } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { auth, db, firebaseConfigured, keepSessionOnDevice } from './lib/firebase'
@@ -110,7 +110,7 @@ export default function App() {
           if (snap.exists()) setPortfolio(snap.data() as Portfolio)
           else void ensurePortfolio(currentUser.uid).catch((e) => setError(errorMessage(e)))
         }, (e) => setError(errorMessage(e)))
-        const myTransactionsUnsubscribe = onSnapshot(query(collection(firestore, 'transactions'), where('playerId', '==', currentUser.uid)), (snap) => { setMyTransactions(snap.docs.filter(d => d.data().playerId === currentUser.uid).map(d => ({ id:d.id, type:d.data().type, rank:d.data().rank, title:d.data().title, artist:d.data().artist, amount:d.data().amount, at:d.data().at })).sort((a,b)=>b.at-a.at).slice(0,100)) }, (e) => setError(errorMessage(e)))
+        const myTransactionsUnsubscribe = onSnapshot(firestoreQuery(collection(firestore, 'transactions'), where('playerId', '==', currentUser.uid)), (snap) => { setMyTransactions(snap.docs.filter(d => d.data().playerId === currentUser.uid).map(d => ({ id:d.id, type:d.data().type, rank:d.data().rank, title:d.data().title, artist:d.data().artist, amount:d.data().amount, at:d.data().at })).sort((a,b)=>b.at-a.at).slice(0,100)) }, (e) => setError(errorMessage(e)))
         const originalPortfolioUnsubscribe = portfolioUnsubscribe
         portfolioUnsubscribe = () => { originalPortfolioUnsubscribe?.(); myTransactionsUnsubscribe() }
       } else {
