@@ -1,4 +1,4 @@
-export type Track = { rank: number; title: string; artist: string; year: number | null; price: number }
+export type Track = { rank: number; title: string; artist: string; year: number | null; price: number; previousRank?: number | null; previousPrice?: number | null }
 export type PlayerProfile = {
   displayName: string
   email: string | null
@@ -13,6 +13,8 @@ export type Holding = {
   year: number | null
   price: number
   boughtAt: number
+  previousRank?: number | null
+  previousPrice?: number | null
 }
 export type Portfolio = {
   cash: number
@@ -21,6 +23,7 @@ export type Portfolio = {
   updatedAt?: unknown
   lastPurchase?: { rankKey: string; rank: number; price: number; at: number }
   lastSale?: { rankKey: string; rank: number; price: number; at: number }
+  lastRevaluation?: { editionId: string; at: number; totalBefore: number; totalAfter: number }
 }
 
 export type PublicPlayer = { displayName: string; photoData?: string | null }

@@ -1,6 +1,10 @@
 import {
+  createUserWithEmailAndPassword,
+  updatePassword,
   isSignInWithEmailLink,
+  sendPasswordResetEmail,
   sendSignInLinkToEmail,
+  signInWithEmailAndPassword,
   signInWithEmailLink,
   signOut,
   type User,
@@ -15,10 +19,45 @@ function requireFirebase() {
   return { auth, db }
 }
 
+function normalizeEmail(email: string) {
+  return email.trim().toLowerCase()
+}
+
+export async function registerWithPassword(emailInput: string, password: string) {
+  const { auth } = requireFirebase()
+  await keepSessionOnDevice()
+  const credential = await createUserWithEmailAndPassword(auth, normalizeEmail(emailInput), password)
+  await ensurePlayerProfile(credential.user)
+  return credential.user
+}
+
+export async function loginWithPassword(emailInput: string, password: string) {
+  const { auth } = requireFirebase()
+  await keepSessionOnDevice()
+  const credential = await signInWithEmailAndPassword(auth, normalizeEmail(emailInput), password)
+  await ensurePlayerProfile(credential.user)
+  return credential.user
+}
+
+export async function resetPassword(emailInput: string) {
+  const { auth } = requireFirebase()
+  await sendPasswordResetEmail(auth, normalizeEmail(emailInput))
+}
+
+// Set a password on the currently authenticated email-link account.
+// This updates the existing Firebase user and preserves its UID and portfolio.
+export async function addPasswordToCurrentAccount(password: string) {
+  const { auth } = requireFirebase()
+  const currentUser = auth.currentUser
+  if (!currentUser?.email) throw new Error('Log eerst in met je bestaande account voordat je een wachtwoord instelt.')
+  await updatePassword(currentUser, password)
+  return currentUser
+}
+
 export async function sendLoginLink(email: string) {
   const { auth } = requireFirebase()
   await keepSessionOnDevice()
-  const normalizedEmail = email.trim().toLowerCase()
+  const normalizedEmail = normalizeEmail(email)
   const settings = { url: `${window.location.origin}/login`, handleCodeInApp: true }
   await sendSignInLinkToEmail(auth, normalizedEmail, settings)
   window.localStorage.setItem(EMAIL_KEY, normalizedEmail)
@@ -30,7 +69,7 @@ export function isEmailLink(url = window.location.href) {
 
 export async function completeLogin(emailInput?: string) {
   const { auth } = requireFirebase()
-  const email = (emailInput || window.localStorage.getItem(EMAIL_KEY) || '').trim().toLowerCase()
+  const email = normalizeEmail(emailInput || window.localStorage.getItem(EMAIL_KEY) || '')
   if (!email) throw new Error('Vul het e-mailadres in waarop je de inloglink hebt ontvangen.')
   await keepSessionOnDevice()
   const credential = await signInWithEmailLink(auth, email, window.location.href)

@@ -129,3 +129,25 @@
 @media(max-width:600px){.guide-modal{padding:21px}.guide-modal h2{font-size:27px}}
 .rollover-button{margin-top:12px;min-height:38px;padding:8px 14px;border-color:rgba(115,199,162,.35);color:#9fe0bf;background:rgba(115,199,162,.08)}
 .rollover-button:hover:not(:disabled){background:rgba(115,199,162,.17)}
+
+/* Authentication options */
+.login-mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;margin:22px 0 18px;border:1px solid var(--line,rgba(255,255,255,.1));border-radius:13px;background:rgba(255,255,255,.025)}
+.login-mode-switch button{border:0;border-radius:9px;padding:11px 14px;background:transparent;color:var(--muted,#9ba3b5);font:inherit;font-weight:650;cursor:pointer;transition:background .2s ease,color .2s ease,transform .2s ease}
+.login-mode-switch button.selected{background:rgba(255,255,255,.1);color:var(--text,#fff);box-shadow:0 3px 14px rgba(0,0,0,.14)}
+.login-mode-switch button:active{transform:scale(.98)}
+.login-extra-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.login-extra-actions .text-action,.login-card>.text-action{border:0;background:none;color:var(--muted,#aab0bf);font:inherit;font-size:.86rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:4px 0}
+.login-extra-actions .text-action:hover,.login-card>.text-action:hover{color:#fff}
+
+.performance-panel{display:flex;align-items:center;justify-content:space-between;gap:24px;margin:18px 0;padding:22px 24px}
+.performance-panel h3,.portfolio-chart-panel h3{margin:5px 0 4px}
+.performance-values{display:flex;gap:28px;flex-wrap:wrap}
+.performance-values>div{display:flex;flex-direction:column;gap:5px}
+.performance-values small{color:var(--muted,#9ba3b5);font-size:.76rem}
+.performance-values strong{font-size:1.15rem;font-variant-numeric:tabular-nums}
+.performance-positive strong{color:#65d6a2}.performance-negative strong{color:#ff737b}
+.portfolio-chart-panel{margin:18px 0;padding:22px 24px}
+.portfolio-chart{height:250px;width:100%;margin-top:12px}
+.holding-price-history{color:#aeb6c5!important;font-size:.76rem}
+.app-footer a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:700px){.performance-panel{align-items:flex-start;flex-direction:column}.performance-values{gap:16px}.performance-values>div{min-width:110px}.portfolio-chart{height:210px}}

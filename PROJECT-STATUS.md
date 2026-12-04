@@ -26,3 +26,18 @@ Maak `admins/{Firebase Auth UID}` handmatig aan in Firestore. Het document moet 
 - UI transitions and reduced-motion support added.
 - Firestore rules extended for owner/admin access to archived portfolio snapshots.
 - Important test note: portfolios created under v8.2 used the 2025 rank list. Use fresh test accounts or reset test portfolios before testing the 2024 baseline.
+
+## v9 werkronde (4 december 2026)
+- Primaire login uitgebreid met e-mailadres + zelfgekozen wachtwoord.
+- Nieuwe deelnemers kunnen een account maken; bestaande email-linkaccounts kunnen na inloggen een wachtwoord instellen op dezelfde Firebase UID.
+- E-maillinklogin blijft beschikbaar als migratie- en terugvaloptie.
+- Wachtwoord vergeten-flow toegevoegd.
+- Portfolio toont na een jaarovergang vorige notering en vorige waarde naast huidige notering/waarde.
+- Jaarresultaat vóór/na herwaardering toegevoegd; historische vermogensgrafiek gebruikt opgeslagen portfolio-edities.
+- Excel-jaartal wordt automatisch uit gangbare bestandsnamen gehaald, waaronder NPO-Radio-2-Top-2000-2024 en TOP2000-2025.
+- Jaarovergang is nu per portfolio atomair en hervatbaar: bij een onderbreking worden reeds gearchiveerde/omgezette accounts overgeslagen.
+- Footer-credit aangepast naar Roy Kienhuis met LinkedIn-link.
+
+## Validatie
+- TypeScript-syntaxis is gecontroleerd; de volledige `npm run build` kon in deze omgeving niet worden uitgevoerd omdat het ophalen van npm-afhankelijkheden time-out gaf. Voer de productiebuild daarom na installatie uit via Vercel of lokaal voordat de versie live gaat.
+- Voer geen jaarovergang uit op productiegegevens voordat de nieuwe versie en Firestore-regels zijn gecontroleerd en een back-up/export van de bestaande data beschikbaar is.

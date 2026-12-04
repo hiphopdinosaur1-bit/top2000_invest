@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
-import { collection, doc, getDoc, getDocs, onSnapshot, query as firestoreQuery, where, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, onSnapshot, query as firestoreQuery, where, serverTimestamp, setDoc, updateDoc, writeBatch, runTransaction } from 'firebase/firestore'
 import { ArrowUpRight, Camera, Check, Disc3, FileSpreadsheet, LogOut, Music2, Search, ShieldCheck, ShoppingCart, Sparkles, Users, Wallet, X, Upload, AlertTriangle, CircleHelp } from 'lucide-react'
 import * as XLSX from 'xlsx'
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { auth, db, firebaseConfigured, keepSessionOnDevice } from './lib/firebase'
-import { completeLogin, ensurePlayerProfile, isEmailLink, logout, savePlayerName, sendLoginLink } from './lib/auth'
+import { addPasswordToCurrentAccount, completeLogin, ensurePlayerProfile, isEmailLink, loginWithPassword, logout, registerWithPassword, resetPassword, savePlayerName, sendLoginLink } from './lib/auth'
 import { buyTrack, sellTrack, ensurePortfolio, STARTING_CAPITAL } from './lib/game'
 import { compressProfilePhoto, saveProfilePhoto } from './lib/profile'
 import tracks2024 from './data/top2000-2024.json'
@@ -19,8 +20,13 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<PlayerProfile | null>(null)
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null)
+  const [portfolioHistory, setPortfolioHistory] = useState<Array<{name:string;value:number;at:number}>>([])
   const [loading, setLoading] = useState(true)
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [loginMode, setLoginMode] = useState<'login' | 'register' | 'link'>('login')
+  const [showPasswordSetup, setShowPasswordSetup] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -139,7 +145,7 @@ export default function App() {
   useEffect(() => {
     if (!db || !user || !activeEditionId) { setMarketTracks(tracks); return }
     const unsub = onSnapshot(collection(db, 'editions', activeEditionId, 'tracks'), snap => {
-      const next = snap.docs.map(d => { const x=d.data(); return { rank:x.rank, title:x.title, artist:x.artist, year:x.year ?? null, price:2001-x.rank } as Track }).sort((a,b)=>a.rank-b.rank)
+      const next = snap.docs.map(d => { const x=d.data(); return { rank:x.rank, title:x.title, artist:x.artist, year:x.year ?? null, price:2001-x.rank, previousRank:Number.isInteger(x.previousRank)?x.previousRank:null, previousPrice:Number.isInteger(x.previousPrice)?x.previousPrice:null } as Track }).sort((a,b)=>a.rank-b.rank)
       if (next.length === 2000) setMarketTracks(next)
     }, e => setError(errorMessage(e)))
     return () => unsub()
@@ -156,6 +162,14 @@ export default function App() {
     }
   }, [])
 
+  useEffect(() => {
+    if (!db || !user) { setPortfolioHistory([]); return }
+    return onSnapshot(collection(db, 'portfolioHistory', user.uid, 'editions'), snap => {
+      const points = snap.docs.map(d => ({ name:String(d.data().editionName || d.id), value:Number(d.data().totalAfter ?? d.data().totalBefore ?? 0), at:Number(d.data().archivedAt ?? 0) })).filter(p => Number.isFinite(p.value)).sort((a,b)=>a.at-b.at)
+      setPortfolioHistory(points)
+    }, e => setError(errorMessage(e)))
+  }, [user])
+
   const filteredTracks = useMemo(() => {
     const term = query.trim().toLocaleLowerCase('nl-NL')
     if (!term) return marketTracks
@@ -171,6 +185,41 @@ export default function App() {
   selectedHoldings.sort((a, b) => a.rank - b.rank)
   const selectedInvested = selectedHoldings.reduce((sum, item) => sum + item.price, 0)
   const selectedWealth = selectedPlayer ? selectedPlayer.portfolio.cash + selectedInvested : 0
+
+  async function handlePasswordAuth(e: FormEvent) {
+    e.preventDefault(); setError(''); setNotice(''); setBusy(true)
+    try {
+      if (loginMode === 'register') {
+        if (password.length < 6) throw new Error('Gebruik minimaal 6 tekens voor je wachtwoord.')
+        if (password !== confirmPassword) throw new Error('De wachtwoorden komen niet overeen.')
+        await registerWithPassword(email, password)
+        setNotice('Account aangemaakt. Kies nu je spelersnaam.')
+      } else {
+        await loginWithPassword(email, password)
+        setNotice('Inloggen gelukt.')
+      }
+    } catch (e) { setError(errorMessage(e)) }
+    finally { setBusy(false) }
+  }
+
+  async function handlePasswordReset() {
+    setError(''); setNotice('')
+    if (!email.trim()) { setError('Vul eerst je e-mailadres in.'); return }
+    setBusy(true)
+    try { await resetPassword(email); setNotice('Als er een account met dit e-mailadres bestaat, ontvang je een bericht om je wachtwoord opnieuw in te stellen.') }
+    catch (e) { setError(errorMessage(e)) }
+    finally { setBusy(false) }
+  }
+
+  async function handleAddPassword(e: FormEvent) {
+    e.preventDefault(); setError(''); setNotice('')
+    if (password.length < 6) { setError('Gebruik minimaal 6 tekens voor je wachtwoord.'); return }
+    if (password !== confirmPassword) { setError('De wachtwoorden komen niet overeen.'); return }
+    setBusy(true)
+    try { await addPasswordToCurrentAccount(password); setShowPasswordSetup(false); setPassword(''); setConfirmPassword(''); setNotice('Wachtwoord toegevoegd aan je bestaande account. Je portfolio en account-ID zijn behouden.') }
+    catch (e) { setError(errorMessage(e)) }
+    finally { setBusy(false) }
+  }
 
   async function handleSendLink(e: FormEvent) {
     e.preventDefault(); setError(''); setNotice(''); setBusy(true)
@@ -224,6 +273,8 @@ export default function App() {
   async function handleImportFile(file?: File) {
     if (!file) return
     setImportError(''); setImportMessage(''); setImportedTracks([]); setSavedEditionId(''); setImportFileName(file.name)
+    const yearMatch = file.name.match(/(?:top\s*2000|radio[-_ ]?2[-_ ]?top[-_ ]?2000)[-_ ]?(20\d{2})/i) || file.name.match(/(20\d{2})/);
+    if (yearMatch) setImportName(`Top 2000 – ${yearMatch[1]}`)
     try {
       const data = await file.arrayBuffer()
       const workbook = XLSX.read(data, { type: 'array' })
@@ -304,25 +355,29 @@ export default function App() {
       const portfoliosSnap = await getDocs(collection(db, 'portfolios'))
       const portfolioDocs = portfoliosSnap.docs
       let processed = 0
-      for (let offset=0; offset<portfolioDocs.length; offset+=200) {
-        const batch = writeBatch(db)
-        portfolioDocs.slice(offset,offset+200).forEach(pdoc => {
-          const p = pdoc.data() as Portfolio
+      for (const pdoc of portfolioDocs) {
+        const portfolioRef = doc(db, 'portfolios', pdoc.id)
+        const historyRef = doc(db, 'portfolioHistory', pdoc.id, 'editions', savedEditionId)
+        const didProcess = await runTransaction(db, async transaction => {
+          const [portfolioSnap, historySnap] = await Promise.all([transaction.get(portfolioRef), transaction.get(historyRef)])
+          if (!portfolioSnap.exists() || historySnap.exists() || portfolioSnap.data().lastRevaluation?.editionId === savedEditionId) return false
+          const p = portfolioSnap.data() as Portfolio
           const oldHoldings = Object.values(p.holdings ?? {}) as Holding[]
           const newHoldings: Record<string,Holding> = {}
-          oldHoldings.forEach(old => { const next = byPreviousRank.get(old.rank); if (next) newHoldings[String(next.rank)] = { ...old, rank:next.rank, title:next.title, artist:next.artist, year:next.year, price:next.price } })
+          oldHoldings.forEach(old => { const next = byPreviousRank.get(old.rank); if (next) newHoldings[String(next.rank)] = { ...old, rank:next.rank, title:next.title, artist:next.artist, year:next.year, price:next.price, previousRank:old.rank, previousPrice:old.price } })
           const beforeValue = p.cash + oldHoldings.reduce((n,h)=>n+h.price,0)
           const afterValue = p.cash + Object.values(newHoldings).reduce((n,h)=>n+h.price,0)
-          batch.set(doc(db!, 'portfolioHistory', pdoc.id, 'editions', savedEditionId), { editionId:savedEditionId, editionName:importName.trim(), archivedAt:Date.now(), cash:p.cash, holdings: p.holdings ?? {}, totalBefore:beforeValue, totalAfter:afterValue, droppedCount:oldHoldings.length-Object.keys(newHoldings).length })
-          batch.update(doc(db!, 'portfolios', pdoc.id), { holdings:newHoldings, updatedAt:serverTimestamp(), lastRevaluation:{editionId:savedEditionId,at:Date.now(),totalBefore:beforeValue,totalAfter:afterValue} })
+          transaction.set(historyRef, { editionId:savedEditionId, editionName:importName.trim(), archivedAt:Date.now(), cash:p.cash, holdings:p.holdings ?? {}, totalBefore:beforeValue, totalAfter:afterValue, droppedCount:oldHoldings.length-Object.keys(newHoldings).length })
+          transaction.update(portfolioRef, { holdings:newHoldings, updatedAt:serverTimestamp(), lastRevaluation:{editionId:savedEditionId,at:Date.now(),totalBefore:beforeValue,totalAfter:afterValue} })
+          return true
         })
-        await batch.commit(); processed += portfolioDocs.slice(offset,offset+200).length
-        setImportProgress(`${processed} / ${portfolioDocs.length} portefeuilles herwaardeerd…`)
+        if (didProcess) processed++
+        setImportProgress(`${processed} nieuw verwerkt · ${portfolioDocs.indexOf(pdoc)+1} / ${portfolioDocs.length} gecontroleerd…`)
       }
       await setDoc(editionRef,{status:'active',activatedAt:Date.now(),activatedBy:user.uid},{merge:true})
       await setDoc(doc(db,'settings','game'),{activeEdition:importName.trim(),activeEditionId:savedEditionId,marketOpen:false,updatedAt:serverTimestamp(),updatedBy:user.uid},{merge:true})
       setActiveEdition(importName.trim()); setActiveEditionId(savedEditionId); setMarketOpen(false); setSavedEditionId('')
-      setImportMessage(`Jaarovergang voltooid. ${processed} portefeuilles zijn gearchiveerd en herwaardeerd. De markt staat gesloten; open hem wanneer je klaar bent.`)
+      setImportMessage(`Jaarovergang voltooid. Alle ${portfolioDocs.length} portefeuilles zijn gecontroleerd; ${processed} zijn in deze run herwaardeerd en eerder verwerkte portefeuilles zijn overgeslagen. De markt staat gesloten.`)
     } catch (e) { setImportError(errorMessage(e)) }
     finally { setAdminBusy(false); setImportProgress('') }
   }
@@ -359,16 +414,19 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar">
       <a className="brand" href="/" aria-label="Top 2000 beleggingsspel"><img className="brand-logo" src="/top2000-logo.png" alt="NPO Radio 2 Top 2000"/><span className="brand-caption">BELEGGINGSSPEL</span></a>
-      <div className="topbar-right"><span className="season-pill"><span className={marketOpen ? "live-dot" : "live-dot closed-dot"}/> {activeEdition.toUpperCase()} · {marketOpen ? "MARKT OPEN" : "MARKT GESLOTEN"}</span>{user && <><button className="icon-button" onClick={() => setShowWelcomeGuide(true)} title="Speluitleg"><CircleHelp size={17}/></button><button className="icon-button" onClick={() => void logout()} title="Uitloggen"><LogOut size={17}/></button></>}</div>
+      <div className="topbar-right"><span className="season-pill"><span className={marketOpen ? "live-dot" : "live-dot closed-dot"}/> {activeEdition.toUpperCase()} · {marketOpen ? "MARKT OPEN" : "MARKT GESLOTEN"}</span>{user && <><button className="text-action" onClick={() => {setShowPasswordSetup(true);setPassword('');setConfirmPassword('');setError('')}}>Wachtwoord instellen</button><button className="icon-button" onClick={() => setShowWelcomeGuide(true)} title="Speluitleg"><CircleHelp size={17}/></button><button className="icon-button" onClick={() => void logout()} title="Uitloggen"><LogOut size={17}/></button></>}</div>
     </header>
 
     {!firebaseConfigured ? <main className="setup-wrap"><div className="setup-card"><div className="eyebrow"><ShieldCheck size={15}/> TECHNISCHE INSTELLING</div><h1>De basis staat.<br/><em>Firebase moet nog worden gekoppeld.</em></h1><p>De applicatie is klaar om met je Firebase-project te verbinden. Vul de zes Firebase-waarden in bij de omgevingsvariabelen van Vercel. Je vindt ze in Firebase onder Projectinstellingen → Algemeen → Je apps → SDK-configuratie.</p><div className="code-note">VITE_FIREBASE_API_KEY<br/>VITE_FIREBASE_AUTH_DOMAIN<br/>VITE_FIREBASE_PROJECT_ID<br/>VITE_FIREBASE_STORAGE_BUCKET<br/>VITE_FIREBASE_MESSAGING_SENDER_ID<br/>VITE_FIREBASE_APP_ID</div><p className="muted">Gebruik de waarden uit de Firebase Web SDK-configuratie. Geen service-accountbestand of private key.</p></div></main>
     : !user ? <main className="login-layout">
       <section className="hero-panel"><div className="hero-glow"/><div className="hero-content"><div className="eyebrow"><Sparkles size={14}/> HET MUZIEKJAAR ALS BELEGGING</div><h1>Jouw smaak.<br/><em>Jouw portfolio.</em><br/>Jouw Top 2000.</h1><p>Koop de klassiekers, volg hun koers en ontdek wie van je vrienden de beste muzikale belegger is.</p><div className="hero-bottom"><div className="sound-bars"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div><span>2.000 nummers · Eén gezamenlijke ranglijst</span></div></div><div className="hero-vertical">NPO RADIO 2 · TOP 2000</div></section>
-      <section className="login-panel"><div className="login-card"><div className="eyebrow">WELKOM TERUG</div><h2>Speel mee.</h2><p className="muted">Log in met je e-mailadres. Je hebt geen wachtwoord nodig.</p>
-        <form onSubmit={isEmailLink() ? handleFinishLogin : handleSendLink} className="login-form"><label htmlFor="email">E-mailadres</label><input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="jij@voorbeeld.nl" autoComplete="email" required/><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Even geduld…' : isEmailLink() ? 'Inloggen afronden' : 'Stuur mij een inloglink'} <ArrowUpRight size={17}/></button></form>
+      <section className="login-panel"><div className="login-card"><div className="eyebrow">WELKOM BIJ DE TOP 2000</div><h2>{loginMode === 'register' ? 'Maak je account.' : loginMode === 'link' ? 'Inloggen met e-maillink.' : 'Speel mee.'}</h2><p className="muted">Gebruik een e-mailadres dat je zelf kunt openen. Je hebt geen Google- of Outlook-account nodig.</p>
+        {!isEmailLink() && <div className="login-mode-switch"><button type="button" className={loginMode==='login'?'selected':''} onClick={()=>{setLoginMode('login');setError('');setNotice('')}}>Inloggen</button><button type="button" className={loginMode==='register'?'selected':''} onClick={()=>{setLoginMode('register');setError('');setNotice('')}}>Account maken</button></div>}
+        {loginMode === 'link' || isEmailLink() ? <form onSubmit={isEmailLink() ? handleFinishLogin : handleSendLink} className="login-form"><label htmlFor="email">E-mailadres</label><input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="jij@voorbeeld.nl" autoComplete="email" required/><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Even geduld…' : isEmailLink() ? 'Inloggen afronden' : 'Stuur inloglink'} <ArrowUpRight size={17}/></button></form> : <form onSubmit={handlePasswordAuth} className="login-form"><label htmlFor="email">E-mailadres</label><input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="jij@voorbeeld.nl" autoComplete="email" required/><label htmlFor="password">Wachtwoord</label><input id="password" type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Minimaal 6 tekens" autoComplete={loginMode==='register'?'new-password':'current-password'} minLength={6} required/>{loginMode==='register' && <><label htmlFor="confirm-password">Herhaal wachtwoord</label><input id="confirm-password" type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Wachtwoord opnieuw" autoComplete="new-password" minLength={6} required/></>}<button className="primary-button" type="submit" disabled={busy}>{busy ? 'Even geduld…' : loginMode==='register' ? 'Account aanmaken' : 'Inloggen'} <ArrowUpRight size={17}/></button></form>}
+        {loginMode==='login' && !isEmailLink() && <div className="login-extra-actions"><button type="button" className="text-action" onClick={()=>void handlePasswordReset()}>Wachtwoord vergeten?</button><button type="button" className="text-action" onClick={()=>{setLoginMode('link');setError('');setNotice('')}}>Liever een inloglink ontvangen?</button></div>}
+        {loginMode==='link' && <button type="button" className="text-action" onClick={()=>setLoginMode('login')}>Terug naar wachtwoordlogin</button>}
         {notice && <div className="notice success">{notice}</div>}{error && <div className="notice error">{error}</div>}
-        <div className="login-foot"><ShieldCheck size={15}/><span>Geen wachtwoorden. Je account en portfolio blijven beschikbaar op al je apparaten.</span></div>
+        <div className="login-foot"><ShieldCheck size={15}/><span>Je gebruikt een eigen wachtwoord voor deze game. Dit is niet het wachtwoord van je e-mailaccount.</span></div>
       </div><div className="login-legal">ALLEEN VOOR DE VRIENDENGROEP <span>•</span> GEEN ECHT GELD</div></section>
     </main>
     : needsName ? <main className="setup-wrap"><div className="setup-card"><div className="eyebrow"><Music2 size={15}/> BIJNA KLAAR</div><h1>Hoe mogen we<br/><em>je noemen?</em></h1><p>Deze naam wordt zichtbaar voor de andere spelers op de ranglijst. Je e-mailadres blijft privé.</p><form className="login-form" onSubmit={handleName}><label htmlFor="playername">Spelersnaam</label><input id="playername" value={name} onChange={e => setName(e.target.value)} placeholder="Bijvoorbeeld: VinylViking" minLength={2} maxLength={24} required/><button className="primary-button" disabled={busy}>Account aanmaken <ArrowUpRight size={17}/></button></form>{error && <div className="notice error">{error}</div>}</div></main>
@@ -384,9 +442,11 @@ export default function App() {
       </nav>
       {activeTab === 'overview' ? <>
         <section className="stats-grid"><div className="stat-card main-stat"><div className="stat-label"><Wallet size={16}/> TOTAAL VERMOGEN</div><div className="stat-value">{money(totalWealth).replace(' pt','')} <small>pt</small></div><div className="stat-foot"><span className="neutral-tag">CASH + AANKOOPWAARDE</span><span>Koers volgt na uitslag</span></div></div><div className="stat-card"><div className="stat-label"><Wallet size={16}/> VRIJ SALDO</div><div className="stat-value">{money(cash).replace(' pt','')} <small>pt</small></div><div className="stat-foot">Beschikbaar om te beleggen</div></div><div className="stat-card"><div className="stat-label"><Disc3 size={16}/> POSITIES</div><div className="stat-value">{holdingList.length} <small>nummers</small></div><div className="stat-foot">Aankoopwaarde: {money(invested)}</div></div></section>
+        {portfolio?.lastRevaluation && <section className="panel performance-panel"><div><div className="eyebrow">LAATSTE JAAROVERGANG</div><h3>Jaarresultaat</h3><p className="muted">Vermogen vóór en na herwaardering van de Top 2000.</p></div><div className="performance-values"><div><small>Voor herwaardering</small><strong>{money(portfolio.lastRevaluation.totalBefore)}</strong></div><div><small>Na herwaardering</small><strong>{money(portfolio.lastRevaluation.totalAfter)}</strong></div><div className={portfolio.lastRevaluation.totalAfter>=portfolio.lastRevaluation.totalBefore?'performance-positive':'performance-negative'}><small>Resultaat</small><strong>{portfolio.lastRevaluation.totalAfter>=portfolio.lastRevaluation.totalBefore?'+':''}{money(portfolio.lastRevaluation.totalAfter-portfolio.lastRevaluation.totalBefore)}</strong><small>{portfolio.lastRevaluation.totalBefore>0?`${((portfolio.lastRevaluation.totalAfter-portfolio.lastRevaluation.totalBefore)/portfolio.lastRevaluation.totalBefore*100).toFixed(1).replace('.',',')}%`:''}</small></div></div></section>}
+        {portfolioHistory.length>0 && <section className="panel portfolio-chart-panel"><div className="panel-heading"><div><div className="eyebrow">HISTORISCHE ONTWIKKELING</div><h3>Vermogen per editie</h3></div><span className="track-count">{portfolioHistory.length} jaarovergangen</span></div><div className="portfolio-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={portfolioHistory}><defs><linearGradient id="portfolioFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#e53d46" stopOpacity={0.28}/><stop offset="100%" stopColor="#e53d46" stopOpacity={0.02}/></linearGradient></defs><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.08)"/><XAxis dataKey="name" stroke="#9aa1af" tick={{fontSize:11}}/><YAxis stroke="#9aa1af" tick={{fontSize:11}}/><Tooltip formatter={(value:number)=>[money(value),'Vermogen']} contentStyle={{background:'#171a22',border:'1px solid rgba(255,255,255,.12)',borderRadius:10}}/><Area type="monotone" dataKey="value" stroke="#e53d46" strokeWidth={2.5} fill="url(#portfolioFill)"/></AreaChart></ResponsiveContainer></div><p className="chart-disclaimer">De grafiek toont vastgelegde waarden na iedere jaarovergang. Je huidige vermogen staat hierboven.</p></section>}
         <section className="overview-grid">
           <div className="panel overview-main"><div className="panel-heading"><div><div className="eyebrow">JOUW SELECTIE</div><h3>In je portfolio</h3><p className="muted">Verkoop tegen de laatst bekende waarde. Die volgt de ranglijst na jaarlijkse herwaardering.</p></div><span className="track-count">{holdingList.length} / 2.000 posities</span></div>
-            {holdingList.length ? <div className="holdings-list">{holdingList.map((holding: Holding) => <div className="track-row" key={holding.rank}><span className="track-rank">{String(holding.rank).padStart(4,'0')}</span><span className="track-disc"><Music2 size={15}/></span><span className="track-name"><strong>{holding.title}</strong><small>{holding.artist} · {holding.year ?? 'Onbekend jaar'}</small></span><span className="track-price">{money(holding.price)}</span><button className="sell-button" onClick={() => void handleSell(holding)} disabled={!marketOpen || sellingRank !== null}>{sellingRank === holding.rank ? 'Verkopen…' : 'Verkoop'}</button></div>)}</div> : <div className="holdings-empty"><Disc3 size={22}/><span>Je portfolio is nog leeg. Koop je eerste nummer via de markt.</span><button className="text-action" onClick={() => setActiveTab('market')}>Naar de markt <ArrowUpRight size={14}/></button></div>}
+            {holdingList.length ? <div className="holdings-list">{holdingList.map((holding: Holding) => <div className="track-row" key={holding.rank}><span className="track-rank">{String(holding.rank).padStart(4,'0')}</span><span className="track-disc"><Music2 size={15}/></span><span className="track-name"><strong>{holding.title}</strong><small>{holding.artist} · {holding.year ?? 'Onbekend jaar'}{Number.isInteger(holding.previousRank) ? ` · vorig jaar #${holding.previousRank} (${holding.rank < (holding.previousRank as number) ? '↑' : holding.rank > (holding.previousRank as number) ? '↓' : '—'} ${Math.abs((holding.previousRank as number)-holding.rank)})` : ''}</small>{Number.isInteger(holding.previousPrice) && <small className="holding-price-history">Vorige waarde {money(holding.previousPrice as number)} → nu {money(holding.price)}</small>}</span><span className="track-price">{money(holding.price)}</span><button className="sell-button" onClick={() => void handleSell(holding)} disabled={!marketOpen || sellingRank !== null}>{sellingRank === holding.rank ? 'Verkopen…' : 'Verkoop'}</button></div>)}</div> : <div className="holdings-empty"><Disc3 size={22}/><span>Je portfolio is nog leeg. Koop je eerste nummer via de markt.</span><button className="text-action" onClick={() => setActiveTab('market')}>Naar de markt <ArrowUpRight size={14}/></button></div>}
           </div>
           <div className="panel overview-side"><div className="eyebrow">GROEPSOVERZICHT</div><h3>Hoe gaat het met de anderen?</h3><div className="mini-standings">{standings.slice(0,5).map((player, index) => <button className="standing-row" key={player.uid} onClick={() => setSelectedPlayer(player)}><span className="standing-place">{index + 1}</span><Avatar profile={{ displayName: player.profile.displayName, email: null, photoData: player.profile.photoData }}/><span className="standing-name">{player.profile.displayName}{player.uid === user.uid ? ' (jij)' : ''}</span><strong>{Object.keys(player.portfolio.holdings ?? {}).length} nummers</strong><ArrowUpRight size={14}/></button>)}{playersLoading && <p className="muted">Deelnemers laden…</p>}{!playersLoading && standings.length === 0 && <p className="muted">Er zijn nog geen andere deelnemers zichtbaar.</p>}</div><button className="text-action" onClick={() => setActiveTab('players')}>Bekijk alle deelnemers <ArrowUpRight size={14}/></button></div>
         </section>
@@ -402,10 +462,11 @@ export default function App() {
         }) : <div className="no-results">Geen nummers gevonden. Probeer een andere zoekterm.</div>}</div>
         <div className="market-footer"><span>PRIJS = 2001 − NOTERING</span><span>Je kunt ieder nummer één keer per editie kopen.</span></div>
       </section>}
+      {showPasswordSetup && <div className="modal-backdrop" role="presentation" onClick={()=>setShowPasswordSetup(false)}><section className="player-modal panel" role="dialog" aria-modal="true" aria-label="Wachtwoord instellen" onClick={e=>e.stopPropagation()}><button className="modal-close icon-button" onClick={()=>setShowPasswordSetup(false)} aria-label="Sluiten"><X size={18}/></button><div className="eyebrow">ACCOUNTBEVEILIGING</div><h2>Wachtwoord instellen.</h2><p className="muted">Dit koppelt een wachtwoord aan je huidige account. Je bestaande portfolio blijft gekoppeld aan hetzelfde account.</p><form className="login-form" onSubmit={handleAddPassword}><label htmlFor="new-password">Nieuw wachtwoord</label><input id="new-password" type="password" value={password} onChange={e=>setPassword(e.target.value)} minLength={6} autoComplete="new-password" required/><label htmlFor="confirm-new-password">Herhaal wachtwoord</label><input id="confirm-new-password" type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} minLength={6} autoComplete="new-password" required/><button className="primary-button" disabled={busy}>{busy?'Opslaan…':'Wachtwoord koppelen'}</button></form>{error && <div className="notice error">{error}</div>}</section></div>}
       {showWelcomeGuide && <div className="modal-backdrop guide-backdrop" role="presentation"><section className="player-modal guide-modal panel" role="dialog" aria-modal="true" aria-label="Uitleg van het spel"><div className="eyebrow"><Sparkles size={14}/> SNELLE SPELUITLEG</div><h2>Zo werkt het spel.</h2><p className="muted">Je belegt niet met echt geld, maar met punten in de jaarlijkse Top 2000.</p><div className="guide-steps"><div><b>01</b><span><strong>Start met 10.000 punten</strong><small>Gebruik je saldo om nummers uit de huidige Top 2000 te kopen.</small></span></div><div><b>02</b><span><strong>Koop slim in</strong><small>Een nummer mag je één keer bezitten. De prijs is 2001 min de notering: hoe hoger het nummer, hoe duurder.</small></span></div><div><b>03</b><span><strong>Volg de jaarlijkse koers</strong><small>Na de nieuwe uitslag worden je nummers opnieuw gewaardeerd. Stijgers worden meer waard; nummers die verdwijnen leveren nul punten op.</small></span></div><div><b>04</b><span><strong>Versla je vrienden</strong><small>Vergelijk je vermogen op de ranglijst. Je portfolio en transacties blijven bewaard.</small></span></div></div><button className="primary-button guide-start" onClick={()=>{window.localStorage.setItem(`top2000-guide-${user?.uid}`,'seen');setShowWelcomeGuide(false)}}>Begrepen, naar mijn portfolio <ArrowUpRight size={17}/></button><p className="chart-disclaimer">Je kunt deze uitleg altijd opnieuw openen via het vraagteken rechtsboven.</p></section></div>}
       {pendingSale && <div className="modal-backdrop" role="presentation" onClick={()=>{if(sellingRank===null){setPendingSale(null);setMarketError('')}}}><section className="player-modal sale-modal panel" role="dialog" aria-modal="true" aria-label="Verkoop bevestigen" onClick={e=>e.stopPropagation()}><button className="modal-close icon-button" onClick={()=>{setPendingSale(null);setMarketError('')}} disabled={sellingRank!==null} aria-label="Sluiten"><X size={18}/></button><div className="eyebrow">PORTFOLIO · VERKOOP</div><h2>Nummer verkopen?</h2><p className="muted">Weet je zeker dat je dit nummer wilt verkopen?</p><div className="sale-confirm-track"><strong>{pendingSale.title}</strong><span>{pendingSale.artist}</span><small>Notering #{pendingSale.rank}</small></div><div className="sale-confirm-value"><span>Je ontvangt</span><strong>{money(pendingSale.price)}</strong></div>{marketError && <div className="notice error import-notice">{marketError}</div>}<div className="sale-confirm-actions"><button className="sell-button" onClick={()=>{setPendingSale(null);setMarketError('')}} disabled={sellingRank!==null}>Annuleren</button><button className="buy-button danger-button" onClick={()=>void confirmSell()} disabled={sellingRank!==null || !marketOpen}>{sellingRank===pendingSale.rank?'Verkopen…':marketOpen?'Bevestig verkoop':'Markt gesloten'}</button></div></section></div>}
       {selectedPlayer && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedPlayer(null)}><section className="player-modal panel" role="dialog" aria-modal="true" aria-label={`Portfolio van ${selectedPlayer.profile.displayName}`} onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setSelectedPlayer(null)} aria-label="Sluiten"><X size={18}/></button><div className="player-modal-head"><Avatar profile={{displayName:selectedPlayer.profile.displayName,email:null,photoData:selectedPlayer.profile.photoData}}/><div><div className="eyebrow">PORTFOLIO VAN</div><h2>{selectedPlayer.profile.displayName}</h2></div></div><div className="stats-grid modal-stats"><div className="stat-card"><div className="stat-label">TOTAAL VERMOGEN</div><div className="stat-value">{money(selectedWealth)}</div></div><div className="stat-card"><div className="stat-label">VRIJ SALDO</div><div className="stat-value">{money(selectedPlayer.portfolio.cash)}</div></div><div className="stat-card"><div className="stat-label">POSITIES</div><div className="stat-value">{selectedHoldings.length}</div></div></div><h3>Bezit</h3>{selectedHoldings.length ? <div className="holdings-list modal-holdings">{selectedHoldings.map(h => <div className="track-row" key={h.rank}><span className="track-rank">{String(h.rank).padStart(4,'0')}</span><span className="track-name"><strong>{h.title}</strong><small>{h.artist}</small></span><span className="track-price">{money(h.price)}</span></div>)}</div> : <p className="muted">Deze speler heeft nog geen nummers gekocht.</p>}<p className="chart-disclaimer">Waarden zijn gebaseerd op aankoopprijzen. Rendement wordt zichtbaar na de jaarlijkse uitslag.</p></section></div>}
-      <footer className="app-footer"><span>TOP<span className="brand-accent">2000</span> BELEGGINGSSPEL</span><span>GEEN ECHT GELD · WEL SERIEUZE MUZIEKSMAAK</span></footer>
+      <footer className="app-footer"><span>TOP<span className="brand-accent">2000</span> BELEGGINGSSPEL</span><span>Gemaakt door <a href="https://www.linkedin.com/in/roy-kienhuis-58a550224/" target="_blank" rel="noreferrer">Roy Kienhuis</a></span></footer>
     </main>}
   </div>
 }
@@ -416,6 +477,13 @@ function Avatar({ profile }: { profile: PlayerProfile | null }) {
 }
 
 function errorMessage(error: unknown) {
+  const code = typeof error === 'object' && error && 'code' in error ? String((error as {code?:unknown}).code) : ''
+  if (code === 'auth/email-already-in-use') return 'Dit e-mailadres heeft al een account. Log in of gebruik eerst de bestaande e-maillink; maak geen tweede account aan.'
+  if (code === 'auth/requires-recent-login') return 'Om veiligheidsredenen moet je eerst opnieuw inloggen. Log uit en gebruik een verse inloglink; stel daarna je wachtwoord in.'
+  if (code === 'auth/weak-password') return 'Dit wachtwoord is te eenvoudig. Gebruik minimaal 6 tekens.'
+  if (code === 'auth/operation-not-allowed') return 'E-mail/wachtwoord staat nog niet aan in Firebase Authentication → Sign-in method.'
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'E-mailadres of wachtwoord klopt niet. Probeer opnieuw of gebruik Wachtwoord vergeten.'
+  if (code === 'auth/too-many-requests') return 'Firebase heeft tijdelijk te veel inlogpogingen gezien. Wacht even en probeer het later opnieuw.'
   if (error instanceof Error) {
     if (error.message.includes('Missing or insufficient permissions')) return 'Geen toegang tot deze actie. Controleer je accountrechten en de Firestore-regels.'
     if (error.message.toLowerCase().includes('insufficient funds')) return 'Onvoldoende vrij saldo voor deze aankoop.'

@@ -148,3 +148,8 @@ Maak in Firestore `admins/{UID}` aan met veld `enabled` (boolean) = `true`. De a
 6. Controleer de portefeuilles en open daarna de markt handmatig.
 
 De jaarovergang is een admin-actie en niet automatisch bij upload. De archieven staan in `portfolioHistory/{uid}/editions/{editionId}`.
+
+## v9 — login met wachtwoord
+De app ondersteunt nu registratie en inloggen met e-mailadres + eigen wachtwoord. Bestaande e-maillinkgebruikers kunnen na inloggen via de knop **Wachtwoord instellen** een wachtwoord toevoegen aan hun bestaande Firebase-account. Dit behoudt hun Firebase UID en daarmee hun bestaande spelersprofiel, portfolio en transacties. Zie `AUTH-MIGRATION.md` voor de Firebase Console-instelling en de migratiestappen.
+
+De e-maillinkmethode blijft beschikbaar als tijdelijke terugvaloptie. Schakel deze niet uit zolang bestaande spelers hun wachtwoord nog niet hebben ingesteld.
