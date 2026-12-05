@@ -276,11 +276,6 @@ export default function App() {
     finally { setBuyingRank(null) }
   }
 
-  function handleSell(holding: Holding) {
-    if (!user || !marketOpen) return
-    setPendingSale(holding); setMarketError(''); setMarketNotice('')
-  }
-
   async function confirmSell() {
     if (!user || !pendingSale || !marketOpen) return
     const holding = pendingSale
