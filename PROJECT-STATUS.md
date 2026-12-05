@@ -51,3 +51,11 @@ Maak `admins/{Firebase Auth UID}` handmatig aan in Firestore. Het document moet 
 - Footer-credit is uitgebreid met de door de eigenaar aangeleverde portretfoto en bestaande LinkedIn-link.
 - Login- en accountmigratiecode uit v9 is behouden.
 - Productiebuild kon hier niet worden gevalideerd omdat npm-installatie in deze omgeving time-out gaf; test de Vercel Preview-build vóór productie.
+
+## v11 changes (December 2026)
+- The 2025 market dataset now carries 2024 rank history for the 1,809 exact title/artist matches. Tracks that were not listed in 2024 are explicitly represented as having no 2024 rank.
+- Market and portfolio rows show the two most recent historical editions plus the live rank; older rank data remains stored in `rankHistory` and is retained during future edition imports/rollovers.
+- Help content is presented only in a modal opened from the question-mark icon in the top bar; the inline education panel was removed. The modal includes the verified Marco Borsato example.
+- Album artwork is loaded lazily from the public iTunes Search API and cached in localStorage. Artwork appears in the market, own portfolio, participant portfolio, and transaction lists when an exact-enough title/artist match is found. Unmatched tracks keep a neutral placeholder.
+- Admin reset action returns every portfolio to 10,000 cash points, clears holdings and transaction records, and retains player accounts plus edition records. The reset is protected by a confirmation dialog.
+- Build could not be verified in this environment because npm dependencies were unavailable and npm install timed out; run `npm install` and `npm run build` in Vercel/local before production deployment.

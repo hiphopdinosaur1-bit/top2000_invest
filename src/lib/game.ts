@@ -46,6 +46,7 @@ export async function buyTrack(uid: string, track: Track) {
         artist: track.artist,
         year: track.year,
         price: track.price,
+        rankHistory: track.rankHistory ?? {},
         boughtAt: Date.now(),
       },
       lastPurchase: { rankKey: key, rank: track.rank, price: track.price, at },

@@ -1,4 +1,4 @@
-export type Track = { rank: number; title: string; artist: string; year: number | null; price: number; previousRank?: number | null; previousPrice?: number | null }
+export type Track = { rank: number; title: string; artist: string; year: number | null; price: number; previousRank?: number | null; previousPrice?: number | null; rankHistory?: Record<string, number | null> }
 export type PlayerProfile = {
   displayName: string
   email: string | null
@@ -15,6 +15,7 @@ export type Holding = {
   boughtAt: number
   previousRank?: number | null
   previousPrice?: number | null
+  rankHistory?: Record<string, number | null>
 }
 export type Portfolio = {
   cash: number
