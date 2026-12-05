@@ -55,6 +55,18 @@ service cloud.firestore {
       allow read: if isOwner(uid) || isAdmin();
       allow write: if false;
     }
+    match /playerPresence/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'photoData', 'trackTitle', 'artist', 'rank', 'updatedAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.trackTitle is string
+        && request.resource.data.artist is string
+        && request.resource.data.rank is int
+        && request.resource.data.updatedAt is int
+        && (!('photoData' in request.resource.data) || request.resource.data.photoData == null || request.resource.data.photoData is string);
+      allow delete: if isOwner(uid) || isAdmin();
+    }
     match /publicProfiles/{uid} {
       allow read: if signedIn();
       allow create, update: if isOwner(uid)
