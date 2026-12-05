@@ -517,7 +517,7 @@ function Artwork({title,artist}:{title:string;artist:string}) {
       const cached=window.localStorage.getItem(key)
       if(cached!==null){if(active){setUrl(cached)};return}
       try { const response=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(`${title} ${artist}`)}&entity=song&limit=5`); const data=await response.json(); const norm=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,''); const hit=(data.results??[]).find((r:any)=>{const tn=norm(r.trackName||'');const an=norm(r.artistName||'');return (tn.includes(norm(title))||norm(title).includes(tn)) && (an.includes(norm(artist))||norm(artist).includes(an))}); const art=hit?.artworkUrl100?.replace('100x100bb','300x300bb')||''; window.localStorage.setItem(key,art); if(active){setUrl(art)} }
-      catch {if(active)setReady(true)}
+      catch {if(active)setUrl('')}
     }
     if('IntersectionObserver' in window){const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){void load();observer.disconnect()}},{rootMargin:'160px'});observer.observe(node);return()=>{active=false;observer.disconnect()}}
     void load(); return()=>{active=false}
