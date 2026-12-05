@@ -41,3 +41,13 @@ Maak `admins/{Firebase Auth UID}` handmatig aan in Firestore. Het document moet 
 ## Validatie
 - TypeScript-syntaxis is gecontroleerd; de volledige `npm run build` kon in deze omgeving niet worden uitgevoerd omdat het ophalen van npm-afhankelijkheden time-out gaf. Voer de productiebuild daarom na installatie uit via Vercel of lokaal voordat de versie live gaat.
 - Voer geen jaarovergang uit op productiegegevens voordat de nieuwe versie en Firestore-regels zijn gecontroleerd en een back-up/export van de bestaande data beschikbaar is.
+
+## v10 — dashboard en mobiele verbetering
+- De ingebouwde fallback-marktlijst is nu de Top 2000 van 2025; de importvergelijking gebruikt daarmee 2025 als vorige editie. De volgende importnaam start op 2026.
+- Admin krijgt een Firestore-editiearchief met status, bestandsnaam en aantal tracks, los van het veld voor de actieve editie.
+- Portefeuilleposities tonen vorige notering, vorige waarde, huidige waarde en het verschil in punten en percentage.
+- Dashboard bevat korte uitleg over cash, stijgers, uitvallers en beperkte opwaartse ruimte bij hoge noteringen.
+- Navigatie schakelt op mobiel naar een compacte grid zodat Mijn transacties en Beheer binnen het scherm blijven.
+- Footer-credit is uitgebreid met de door de eigenaar aangeleverde portretfoto en bestaande LinkedIn-link.
+- Login- en accountmigratiecode uit v9 is behouden.
+- Productiebuild kon hier niet worden gevalideerd omdat npm-installatie in deze omgeving time-out gaf; test de Vercel Preview-build vóór productie.
