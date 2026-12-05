@@ -119,7 +119,7 @@ export default function App() {
         }
         publicProfilesUnsubscribe = onSnapshot(collection(firestore, 'publicProfiles'), (snap) => { snap.docs.forEach(d => publicProfiles.set(d.id, d.data() as PublicPlayer)); publishStandings() }, (e) => { setError(errorMessage(e)); setPlayersLoading(false) })
         portfoliosUnsubscribe = onSnapshot(collection(firestore, 'portfolios'), (snap) => { snap.docs.forEach(d => publicPortfolios.set(d.id, d.data() as Portfolio)); publishStandings() }, (e) => { setError(errorMessage(e)); setPlayersLoading(false) })
-        const liveUnsubscribe = onSnapshot(collection(firestore, 'playerPresence'), snap => setLiveListeners(snap.docs.map(d => ({uid:d.id,...d.data()} as {uid:string;displayName:string;photoData?:string|null;trackTitle:string;artist:string;rank:number;updatedAt:number})).filter(x => x.uid !== currentUser.uid && Date.now()-x.updatedAt < 120000)), e => setError(errorMessage(e)))
+        const liveUnsubscribe = onSnapshot(collection(firestore, 'playerPresence'), snap => setLiveListeners(snap.docs.map(d => ({uid:d.id,...d.data()} as {uid:string;displayName:string;photoData?:string|null;trackTitle:string;artist:string;rank:number;updatedAt:number})).filter(x => x.uid !== currentUser.uid && Date.now()-x.updatedAt < 120000)), e => { setLiveListeners([]); if ((e as {code?:string}).code !== 'permission-denied') setNotice('Live luisterstatus is tijdelijk niet beschikbaar.') })
         profileUnsubscribe = onSnapshot(doc(firestore, 'players', currentUser.uid), (snap) => {
           if (snap.exists()) { setProfile(snap.data() as PlayerProfile); setNeedsName(false); if (!window.localStorage.getItem(`top2000-guide-${currentUser.uid}`)) setShowWelcomeGuide(true) }
           else { setProfile(null); setNeedsName(true) }
@@ -146,7 +146,7 @@ export default function App() {
     if (!user || !db || !profile) return
     const ref = doc(db, 'playerPresence', user.uid)
     if (!playingPreview) { void deleteDoc(ref).catch(() => undefined); return }
-    void setDoc(ref, { displayName: profile.displayName, photoData: profile.photoData || null, trackTitle: playingPreview.track.title, artist: playingPreview.track.artist, rank: playingPreview.track.rank, updatedAt: Date.now() }).catch(e => setError(errorMessage(e)))
+    void setDoc(ref, { displayName: profile.displayName, photoData: profile.photoData || null, trackTitle: playingPreview.track.title, artist: playingPreview.track.artist, rank: playingPreview.track.rank, updatedAt: Date.now() }).catch(e => { if ((e as {code?:string}).code !== 'permission-denied') setNotice('Live luisterstatus kon niet worden bijgewerkt.') })
   }, [user?.uid, profile?.displayName, profile?.photoData, playingPreview?.videoId])
 
   useEffect(() => {
@@ -575,37 +575,63 @@ function Artwork({title,artist}:{title:string;artist:string}) {
   useEffect(()=>{
     const node=ref.current; if(!node) return
     let active=true
+    const norm=(v:string)=>v.toLocaleLowerCase('nl-NL').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,'and').replace(/[^a-z0-9]/g,'')
+    const titleKey=norm(title), artistKey=norm(artist)
+    const legacyKey=`top2000-art-${title}-${artist}`
+    const cacheKey=`top2000-art-v3-${title}-${artist}`
+    const matchScore=(candidateTitle:string,candidateArtist:string)=>{
+      const t=norm(candidateTitle), a=norm(candidateArtist)
+      if(!t||!a) return 0
+      const titleExact=t===titleKey, artistExact=a===artistKey
+      const titleNear=t.includes(titleKey)||titleKey.includes(t)
+      const artistNear=a.includes(artistKey)||artistKey.includes(a)
+      if(titleExact&&artistExact) return 100
+      if(titleNear&&artistNear) return 75+(titleExact?12:0)+(artistExact?13:0)
+      const titleTokens=titleKey.match(/[a-z0-9]{2,}/g)||[]
+      const artistTokens=artistKey.match(/[a-z0-9]{2,}/g)||[]
+      const titleCoverage=titleTokens.length?titleTokens.filter(x=>t.includes(x)).length/titleTokens.length:0
+      const artistCoverage=artistTokens.length?artistTokens.filter(x=>a.includes(x)).length/artistTokens.length:0
+      return Math.round(titleCoverage*35+artistCoverage*45)
+    }
     const load=async()=>{
-      const key=`top2000-art-v2-${title}-${artist}`
-      const cached=window.localStorage.getItem(key)
+      // Hergebruik eerst de bewezen iTunes-covers uit eerdere versies.
+      const old=window.localStorage.getItem(legacyKey)
+      if(old){if(active){setUrl(old);window.localStorage.setItem(cacheKey,old)}return}
+      const cached=window.localStorage.getItem(cacheKey)
       if(cached!==null){if(active)setUrl(cached);return}
-      const norm=(v:string)=>v.toLocaleLowerCase('nl-NL').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'')
-      const titleKey=norm(title), artistKey=norm(artist)
       let art=''
       try {
-        const response=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(`${title} ${artist}`)}&entity=song&limit=8`)
-        const data=await response.json()
-        const hit=(data.results??[]).find((r:any)=>{const tn=norm(r.trackName||'');const an=norm(r.artistName||'');return tn && an && (tn.includes(titleKey)||titleKey.includes(tn)) && (an.includes(artistKey)||artistKey.includes(an))})
-        art=hit?.artworkUrl100?.replace(/\d+x\d+bb/,'600x600bb')||''
-      } catch { /* probeer alternatieve catalogus */ }
+        const response=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(`${title} ${artist}`)}&entity=song&limit=18`)
+        if(response.ok){
+          const data=await response.json()
+          const ranked=(data.results??[]).map((r:any)=>({r,score:matchScore(r.trackName||'',r.artistName||'')})).sort((a:any,b:any)=>b.score-a.score)
+          const hit=ranked.find((x:any)=>x.score>=70)?.r
+          art=hit?.artworkUrl100?.replace(/\d+x\d+bb/,'600x600bb')||''
+        }
+      } catch { /* probeer Deezer */ }
       if(!art) {
         try {
-          const response=await fetch(`https://api.deezer.com/search/track?q=${encodeURIComponent(`track:"${title}" artist:"${artist}"`)}&limit=8`)
-          const data=await response.json()
-          const hit=(data.data??[]).find((r:any)=>{const tn=norm(r.title||'');const an=norm(r.artist?.name||'');return tn && an && (tn.includes(titleKey)||titleKey.includes(tn)) && (an.includes(artistKey)||artistKey.includes(an))})
-          art=hit?.album?.cover_xl||hit?.album?.cover_big||''
+          const response=await fetch(`https://api.deezer.com/search/track?q=${encodeURIComponent(`${title} ${artist}`)}&limit=18`)
+          if(response.ok){
+            const data=await response.json()
+            const ranked=(data.data??[]).map((r:any)=>({r,score:matchScore(r.title||'',r.artist?.name||'')})).sort((a:any,b:any)=>b.score-a.score)
+            const hit=ranked.find((x:any)=>x.score>=70)?.r
+            art=hit?.album?.cover_xl||hit?.album?.cover_big||hit?.album?.cover_medium||''
+          }
         } catch { /* geen hoes beschikbaar */ }
       }
       if(!art) {
         try {
-          const response=await fetch(`https://musicbrainz.org/ws/2/recording/?query=${encodeURIComponent(`recording:"${title}" AND artist:"${artist}"`)}&fmt=json&limit=5`,{headers:{Accept:'application/json'}})
-          const data=await response.json()
-          const recording=(data.recordings??[]).find((r:any)=>{const tn=norm(r.title||'');const ac=(r['artist-credit']??[]).map((a:any)=>norm(a.name||a.artist?.name||'')).join('');return tn && (tn.includes(titleKey)||titleKey.includes(tn)) && ac.includes(artistKey)})
-          const release=recording?.releases?.[0]?.id
-          if(release) { const cover=await fetch(`https://coverartarchive.org/release/${release}`); if(cover.ok){const coverData=await cover.json();art=coverData.images?.find((x:any)=>x.front)?.thumbnails?.large||coverData.images?.[0]?.thumbnails?.large||''} }
+          const response=await fetch(`https://musicbrainz.org/ws/2/recording/?query=${encodeURIComponent(`recording:"${title}" AND artist:"${artist}"`)}&fmt=json&limit=8`,{headers:{Accept:'application/json'}})
+          if(response.ok){
+            const data=await response.json()
+            const ranked=(data.recordings??[]).map((r:any)=>({r,score:matchScore(r.title||'',(r['artist-credit']??[]).map((a:any)=>a.name||a.artist?.name||'').join(' '))})).sort((a:any,b:any)=>b.score-a.score)
+            const release=ranked.find((x:any)=>x.score>=70)?.r?.releases?.[0]?.id
+            if(release){const cover=await fetch(`https://coverartarchive.org/release/${release}`);if(cover.ok){const coverData=await cover.json();art=coverData.images?.find((x:any)=>x.front)?.thumbnails?.large||coverData.images?.[0]?.thumbnails?.large||''}}
+          }
         } catch { /* optionele derde bron */ }
       }
-      window.localStorage.setItem(key,art)
+      window.localStorage.setItem(cacheKey,art)
       if(active)setUrl(art)
     }
     if('IntersectionObserver' in window){const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){void load();observer.disconnect()}},{rootMargin:'220px'});observer.observe(node);return()=>{active=false;observer.disconnect()}}
@@ -621,6 +647,7 @@ function Avatar({ profile }: { profile: PlayerProfile | null }) {
 
 function errorMessage(error: unknown) {
   const code = typeof error === 'object' && error && 'code' in error ? String((error as {code?:unknown}).code) : ''
+  if (code === 'permission-denied') return 'Firestore weigert deze actie. Publiceer de firestore.rules uit deze versie in Firebase Console → Firestore Database → Rules en controleer daarna of je met het juiste account bent ingelogd.'
   if (code === 'auth/email-already-in-use') return 'Dit e-mailadres heeft al een account. Log in of gebruik eerst de bestaande e-maillink; maak geen tweede account aan.'
   if (code === 'auth/requires-recent-login') return 'Om veiligheidsredenen moet je eerst opnieuw inloggen. Log uit en gebruik een verse inloglink; stel daarna je wachtwoord in.'
   if (code === 'auth/weak-password') return 'Dit wachtwoord is te eenvoudig. Gebruik minimaal 6 tekens.'
@@ -628,7 +655,7 @@ function errorMessage(error: unknown) {
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'E-mailadres of wachtwoord klopt niet. Probeer opnieuw of gebruik Wachtwoord vergeten.'
   if (code === 'auth/too-many-requests') return 'Firebase heeft tijdelijk te veel inlogpogingen gezien. Wacht even en probeer het later opnieuw.'
   if (error instanceof Error) {
-    if (error.message.includes('Missing or insufficient permissions')) return 'Geen toegang tot deze actie. Controleer je accountrechten en de Firestore-regels.'
+    if (error.message.includes('Missing or insufficient permissions')) return 'Firestore weigert deze actie. Publiceer de firestore.rules uit deze versie in Firebase Console → Firestore Database → Rules en controleer daarna of je met het juiste account bent ingelogd.'
     if (error.message.toLowerCase().includes('insufficient funds')) return 'Onvoldoende vrij saldo voor deze aankoop.'
     return error.message
   }

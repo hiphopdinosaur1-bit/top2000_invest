@@ -320,3 +320,42 @@
 .collection-cover .track-artwork .art-placeholder strong{font-size:11px}.collection-cover .track-artwork .art-placeholder small{font-size:9px}
 .dashboard.has-player-dock.player-minimized{padding-bottom:112px}
 @media(max-width:650px){.dashboard.has-player-dock.player-minimized{padding-bottom:92px}}
+
+
+/* v16.5 — player grid rebuilt: controls stay inside the dock on every viewport */
+.player-dock:not(.is-minimized){
+  width:min(940px,calc(100vw - 32px));
+  min-height:238px;
+  height:auto;
+  box-sizing:border-box;
+  grid-template-columns:200px minmax(0,1fr) 150px;
+  grid-template-rows:minmax(200px,auto);
+  gap:14px;
+  padding:12px 14px;
+  bottom:max(22px,env(safe-area-inset-bottom));
+}
+.player-dock:not(.is-minimized) .dock-video{grid-column:1;grid-row:1;width:200px;height:200px;align-self:center}
+.player-dock:not(.is-minimized) .dock-video iframe{width:200px;height:200px}
+.player-dock:not(.is-minimized) .dock-content{grid-column:2;grid-row:1;min-width:0;overflow:hidden}
+.player-dock:not(.is-minimized) .dock-actions{grid-column:3;grid-row:1;align-self:center;justify-self:stretch;width:100%;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:9px;z-index:5}
+.player-dock:not(.is-minimized) .dock-actions button{width:100%;min-width:0;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}
+.player-dock:not(.is-minimized) .dock-turntable{right:12px;opacity:.12;pointer-events:none}
+.dashboard.has-player-dock{padding-bottom:300px}
+@media(max-width:700px){
+ .player-dock:not(.is-minimized){width:calc(100vw - 20px);min-height:258px;grid-template-columns:200px minmax(0,1fr);grid-template-rows:200px 38px;gap:8px 10px;padding:9px;bottom:max(18px,env(safe-area-inset-bottom))}
+ .player-dock:not(.is-minimized) .dock-video{grid-column:1;grid-row:1;width:200px;height:200px}
+ .player-dock:not(.is-minimized) .dock-video iframe{width:200px;height:200px}
+ .player-dock:not(.is-minimized) .dock-content{grid-column:2;grid-row:1;gap:7px}
+ .player-dock:not(.is-minimized) .dock-actions{grid-column:1 / -1;grid-row:2;display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:8px;width:100%;align-self:center}
+ .player-dock:not(.is-minimized) .dock-actions .dock-trade{width:auto;min-width:112px;flex:1;max-width:220px;white-space:nowrap}
+ .player-dock:not(.is-minimized) .dock-actions .dock-minimize,.player-dock:not(.is-minimized) .dock-actions .dock-close{width:34px;min-width:34px;flex:0 0 34px}
+ .player-dock:not(.is-minimized) .dock-turntable,.player-dock:not(.is-minimized) .dock-watermark-logo{display:none}
+ .dashboard.has-player-dock{padding-bottom:310px}
+}
+@media(max-width:390px){
+ .player-dock:not(.is-minimized){grid-template-columns:200px minmax(0,1fr);gap:7px;padding:7px}
+ .player-dock:not(.is-minimized) .dock-track .track-artwork{display:none}
+ .player-dock:not(.is-minimized) .dock-track-meta strong{font-size:10px}
+ .player-dock:not(.is-minimized) .dock-track-meta small{font-size:8px}
+ .player-dock:not(.is-minimized) .dock-actions .dock-trade{min-width:100px;font-size:10px}
+}
