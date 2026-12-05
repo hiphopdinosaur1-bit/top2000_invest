@@ -217,3 +217,9 @@
 .player-dock{min-height:218px;grid-template-columns:200px minmax(0,1fr) 190px 34px}.dock-video{width:200px;height:200px}.dock-video iframe{width:200px;height:200px}
 @media(max-width:800px){.player-dock{grid-template-columns:200px minmax(0,1fr) 110px 28px}.dock-video{width:200px;height:200px}.dock-video iframe{width:200px;height:200px}}
 @media(max-width:560px){.player-dock{grid-template-columns:200px minmax(0,1fr) 26px;min-height:218px}.dock-video{width:200px;height:200px}.dock-video iframe{width:200px;height:200px}}
+
+/* v16.1 — player blijft actief tussen tabs en reserveert ruimte onderaan */
+.dashboard.has-player-dock{padding-bottom:270px}
+.player-dock{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));z-index:120;max-width:980px;box-sizing:border-box}
+@media(max-width:800px){.dashboard.has-player-dock{padding-bottom:280px}}
+@media(max-width:560px){.dashboard.has-player-dock{padding-bottom:280px}.player-dock{width:calc(100vw - 20px);grid-template-columns:200px minmax(0,1fr) 26px;gap:7px;padding:8px;bottom:max(8px,env(safe-area-inset-bottom))}.dock-content{min-width:0}.dock-track-meta{min-width:0}.dock-track-meta strong,.dock-track-meta small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
