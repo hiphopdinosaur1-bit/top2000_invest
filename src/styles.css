@@ -462,3 +462,8 @@
     height: 160px;
   }
 }
+/* v16.7: speler lager + play/pauze */
+html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom,0px)) !important}
+.player-dock:not(.is-minimized) .dock-playpause{display:none}
+.player-dock.is-minimized .dock-playpause{width:30px;height:30px;flex:0 0 auto}
+@media(max-width:560px){.player-dock.is-minimized .dock-playpause{width:27px;height:27px}}
