@@ -441,7 +441,7 @@ export default function App() {
       const cached = window.localStorage.getItem(cacheKey)
       if (cached) {
         const saved = JSON.parse(cached) as {videoId:string;title:string;channelTitle:string}
-        setPlayingPreview({track, ...saved})
+        setPlayingPreview({track, videoId:saved.videoId, videoTitle:saved.title, channelTitle:saved.channelTitle})
         return
       }
       const apiKey = import.meta.env.VITE_YOUTUBE_API_KEY as string | undefined
@@ -458,7 +458,7 @@ export default function App() {
       const first = choices[0]
       const selected = {videoId:first.videoId,title:first.title,channelTitle:first.channelTitle}
       window.localStorage.setItem(cacheKey, JSON.stringify(selected))
-      setPlayingPreview({track,...selected})
+      setPlayingPreview({track, videoId:selected.videoId, videoTitle:selected.title, channelTitle:selected.channelTitle})
     } catch (e) {
       setYoutubeError(e instanceof Error ? e.message : 'De muziek kon niet worden geladen.')
     } finally { setPreviewLoadingRank(null) }
