@@ -223,3 +223,27 @@
 .player-dock{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));z-index:120;max-width:980px;box-sizing:border-box}
 @media(max-width:800px){.dashboard.has-player-dock{padding-bottom:280px}}
 @media(max-width:560px){.dashboard.has-player-dock{padding-bottom:280px}.player-dock{width:calc(100vw - 20px);grid-template-columns:200px minmax(0,1fr) 26px;gap:7px;padding:8px;bottom:max(8px,env(safe-area-inset-bottom))}.dock-content{min-width:0}.dock-track-meta{min-width:0}.dock-track-meta strong,.dock-track-meta small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+
+/* v16.2 — sticky mini-player en draaitafel als achtergrond-watermerk */
+.player-dock{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);isolation:isolate;overflow:hidden;padding-right:18px}
+.dock-content{position:relative;z-index:2;padding-right:8px}
+.dock-kicker img{display:none!important}
+.dock-turntable{position:absolute;z-index:0;right:26px;top:50%;width:260px;height:260px;transform:translateY(-50%) rotate(-9deg);border:0;background:transparent;box-shadow:none;overflow:visible;opacity:.22;pointer-events:none}
+.turntable-platter{width:230px;height:230px;padding:12px;background:repeating-radial-gradient(circle,#77777b 0 2px,#25262c 3px 5px);box-shadow:0 0 0 5px #a5a5aa33,0 8px 26px #0008}
+.turntable-record{width:204px;height:204px;background:repeating-radial-gradient(circle,#111217 0 1px,#34353b 2px 3px,#111217 4px 5px)}
+.turntable-record .track-artwork{width:90px;height:90px}
+.turntable-arm{right:12px;top:25px;width:78px}
+.dock-watermark-logo{position:absolute;z-index:3;right:16px;bottom:12px;width:92px;height:42px;object-fit:contain;object-position:right bottom;filter:drop-shadow(0 2px 5px #000c);pointer-events:none}
+.dock-actions{position:relative;z-index:4;align-self:start;display:flex;flex-direction:column;gap:7px}
+.dock-minimize{color:#e8e0e7}
+.player-dock.is-minimized{width:min(520px,calc(100vw - 24px));min-height:218px;grid-template-columns:200px minmax(0,1fr) 34px;gap:12px;padding:9px 12px}
+.player-dock.is-minimized .dock-turntable,.player-dock.is-minimized .dock-watermark-logo,.player-dock.is-minimized .dock-kicker,.player-dock.is-minimized .dock-note,.player-dock.is-minimized .player-alternatives{display:none}
+.player-dock.is-minimized .dock-content{justify-content:center;gap:7px}
+.player-dock.is-minimized .dock-track .track-artwork{width:38px;height:38px}
+.player-dock.is-minimized .dock-track-meta strong{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player-dock.is-minimized .dock-track-meta small{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player-dock.is-minimized .dock-actions{grid-column:3;grid-row:1}
+.player-dock.is-minimized .dock-video,.player-dock.is-minimized .dock-video iframe{width:200px;height:200px}
+@media(max-width:800px){.dock-turntable{right:10px;width:205px;height:205px}.turntable-platter{width:180px;height:180px}.turntable-record{width:158px;height:158px}.turntable-record .track-artwork{width:70px;height:70px}.dock-watermark-logo{width:76px;height:34px}.player-dock.is-minimized{grid-template-columns:200px minmax(0,1fr) 30px;gap:8px}}
+@media(max-width:560px){.player-dock{padding:8px}.dock-turntable,.dock-watermark-logo{display:none}.dock-actions{grid-column:3;grid-row:1}.player-dock.is-minimized{width:calc(100vw - 16px);grid-template-columns:200px minmax(0,1fr) 28px;gap:6px;padding:7px}.player-dock.is-minimized .dock-video,.player-dock.is-minimized .dock-video iframe{width:200px;height:200px}.player-dock.is-minimized .dock-track .track-artwork{display:none}.player-dock.is-minimized .dock-track-meta strong{font-size:10px}.player-dock.is-minimized .dock-track-meta small{font-size:8px}}
+.player-dock:not(.is-minimized) .dock-actions{grid-column:4;grid-row:1}
