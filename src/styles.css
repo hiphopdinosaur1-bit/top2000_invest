@@ -274,3 +274,49 @@
 .overview-carousel .mini-standings{margin-top:5px}
 @media(max-width:700px){.overview-carousel{padding:17px}.overview-slide{min-height:280px}.overview-compact-holdings{grid-template-columns:1fr}.compact-holding:nth-child(n+4){display:none}.compact-chart{height:180px}}
 @media(prefers-reduced-motion:reduce){.overview-carousel-track,.carousel-dots button{transition:none}}
+
+/* v16.4 — always-visible compact player, full collection and cover fallbacks */
+.player-dock{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:120}
+.dashboard.has-player-dock{padding-bottom:270px}
+.player-dock.is-minimized{width:min(560px,calc(100vw - 24px));height:72px;min-height:72px;max-height:72px;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:8px 12px;border-radius:14px;align-items:center;overflow:hidden}
+.player-dock.is-minimized .dock-video{position:absolute;left:0;top:0;width:200px;height:200px;opacity:0;pointer-events:none;border:0}
+.player-dock.is-minimized .dock-video iframe{width:200px;height:200px}
+.player-dock.is-minimized .dock-content{grid-column:1;grid-row:1;display:flex;min-width:0;gap:0;padding:0;justify-content:center}
+.player-dock.is-minimized .dock-track{gap:9px}
+.player-dock.is-minimized .dock-track .track-artwork{width:42px;height:42px}
+.player-dock.is-minimized .dock-track-meta strong{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player-dock.is-minimized .dock-track-meta small{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player-dock.is-minimized .dock-turntable,.player-dock.is-minimized .dock-watermark-logo,.player-dock.is-minimized .dock-kicker,.player-dock.is-minimized .dock-note,.player-dock.is-minimized .player-alternatives{display:none}
+.player-dock.is-minimized .dock-actions{grid-column:2;grid-row:1;display:flex;flex-direction:row;align-items:center;gap:6px;position:relative}
+.player-dock.is-minimized .dock-trade{font-size:10px;padding:7px 10px;white-space:nowrap}
+.player-dock.is-minimized .dock-minimize,.player-dock.is-minimized .dock-close{width:30px;height:30px}
+.player-dock:not(.is-minimized) .dock-actions{display:flex;flex-direction:column;align-self:start;align-items:stretch;gap:7px;position:relative;z-index:4}
+.dock-trade{font-size:10px;padding:8px 10px;white-space:nowrap}
+.shelf-record-button{border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;padding:0;font:inherit}
+.shelf-record-button .shelf-sleeve{width:100%}
+.shelf-play{position:absolute;inset:0;display:grid;place-items:center;background:#09090db8;color:#fff;opacity:0;transition:opacity .2s ease}
+.shelf-record-button:hover .shelf-play,.shelf-record-button:focus-visible .shelf-play{opacity:1}
+.shelf-view-all{margin-top:14px}
+.collection-panel{padding:24px}
+.collection-toolbar{display:flex;align-items:center;gap:14px;margin:18px 0;max-width:680px}
+.collection-toolbar .search-box{flex:1;display:flex;align-items:center;gap:9px;min-width:0;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#ffffff06;color:var(--muted)}
+.collection-toolbar input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--text);padding:12px 0;font:inherit}
+.collection-toolbar>.muted{font-size:11px;white-space:nowrap}
+.collection-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}
+.collection-card{min-width:0;padding:10px;border:1px solid #ffffff12;border-radius:12px;background:#ffffff04;transition:transform .2s ease,border-color .2s ease}
+.collection-card:hover{transform:translateY(-3px);border-color:#e34b5366}
+.collection-cover{position:relative;aspect-ratio:1/1;overflow:hidden;border-radius:7px;background:#20212a}
+.collection-cover>.track-artwork,.collection-cover>.track-artwork img{display:block;width:100%;height:100%;object-fit:cover}
+.collection-play{position:absolute;right:9px;bottom:9px;width:36px;height:36px;display:grid;place-items:center;border:1px solid #ffffff55;border-radius:50%;background:#df303b;color:#fff;cursor:pointer;box-shadow:0 4px 14px #0008}
+.collection-meta{display:flex;flex-direction:column;gap:4px;padding:10px 1px 8px;min-width:0}
+.collection-meta strong,.collection-meta small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.collection-meta strong{font-size:12px;color:#fff}.collection-meta small{font-size:10px;color:var(--muted)}
+.collection-actions{display:flex;gap:6px}.collection-actions button{flex:1;min-width:0;padding:7px 5px;font-size:10px}
+@media(max-width:900px){.collection-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:650px){.collection-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.collection-card{padding:7px}.collection-panel{padding:15px}.collection-toolbar{gap:8px}.collection-actions{flex-direction:column}.player-dock.is-minimized{width:calc(100vw - 16px);height:66px;min-height:66px;max-height:66px;padding:7px 9px;gap:6px}.player-dock.is-minimized .dock-track .track-artwork{width:36px;height:36px}.player-dock.is-minimized .dock-track-meta strong{font-size:10px}.player-dock.is-minimized .dock-track-meta small{font-size:8px}.player-dock.is-minimized .dock-trade{font-size:9px;padding:6px 7px}.player-dock.is-minimized .dock-minimize,.player-dock.is-minimized .dock-close{width:27px;height:27px}.dashboard.has-player-dock{padding-bottom:105px}}
+.track-artwork .art-placeholder{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;box-sizing:border-box;overflow:hidden;background:radial-gradient(circle at 20% 15%,#71313d,#27232f 55%,#11131a);color:#e8cfd3;text-align:center}
+.track-artwork .art-placeholder strong{max-width:100%;font-size:clamp(6px,1vw,10px);line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.track-artwork .art-placeholder small{max-width:100%;font-size:clamp(5px,.8vw,8px);line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.72}
+.collection-cover .track-artwork .art-placeholder strong{font-size:11px}.collection-cover .track-artwork .art-placeholder small{font-size:9px}
+.dashboard.has-player-dock.player-minimized{padding-bottom:112px}
+@media(max-width:650px){.dashboard.has-player-dock.player-minimized{padding-bottom:92px}}
