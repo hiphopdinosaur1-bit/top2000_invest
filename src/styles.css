@@ -500,3 +500,34 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 @media(prefers-reduced-motion:reduce){.avatar-stack .owner-avatar{transition:none}}
 .avatar-stack-count{margin-left:9px;color:#aaa2ad;font-size:9px;white-space:nowrap}
 .avatar-stack-wrap.is-compact .avatar-stack-count{display:none}
+
+
+/* v18.2 playlist and live presence */
+.queue-track-button{width:30px;height:30px;flex:0 0 30px;border:1px solid rgba(255,255,255,.13);border-radius:9px;background:rgba(255,255,255,.055);color:#e9e9ef;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;margin-left:4px}
+.queue-track-button:hover,.queue-mini-button:hover{border-color:rgba(229,61,70,.7);color:#fff;background:rgba(229,61,70,.15)}
+.collection-actions .sell-button{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.dock-playlist{width:100%;min-width:0;border-top:1px solid rgba(255,255,255,.1);padding-top:7px;color:#e8e8ed}
+.dock-playlist>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;list-style:none;font-size:10px;color:#c9c7d0}
+.dock-playlist>summary::-webkit-details-marker{display:none}
+.dock-playlist>summary span:first-child{display:inline-flex;align-items:center;gap:6px;color:#fff;font-weight:700}
+.dock-playlist>summary span:last-child{font-size:9px;opacity:.7}
+.dock-playlist-items{max-height:150px;overflow:auto;margin-top:7px;display:grid;gap:5px;padding-right:3px}
+.dock-playlist-item{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 6px;border-radius:8px;background:rgba(255,255,255,.055)}
+.queue-index{font-size:9px;color:#aaa;min-width:12px}
+.queue-track-meta{display:flex;flex:1;min-width:0;flex-direction:column;gap:2px}
+.queue-track-meta strong,.queue-track-meta small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.queue-track-meta strong{font-size:10px}.queue-track-meta small{font-size:9px;color:#aaa}
+.queue-mini-button{width:22px;height:22px;flex:0 0 22px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.12);border-radius:6px;background:transparent;color:#ddd;cursor:pointer;font-size:12px}
+.queue-mini-button:disabled{opacity:.25;cursor:default}
+.dock-playlist-actions{display:flex;gap:6px}.dock-playlist-actions button{font-size:9px;padding:6px 9px}
+.dock-playlist-toggle{position:relative}.dock-playlist-toggle span{position:absolute;right:-4px;top:-4px;min-width:14px;height:14px;padding:0 3px;border-radius:9px;background:#e53d46;color:white;font-size:9px;line-height:14px}
+.live-presence-panel{margin:0 0 20px;padding:14px 16px;border:1px solid rgba(255,255,255,.09);border-radius:13px;background:rgba(255,255,255,.025)}
+.live-presence-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:12px}
+.live-presence-heading>strong{display:inline-flex;align-items:center;gap:8px}.live-presence-heading>strong i{width:7px;height:7px;border-radius:50%;background:#6fcea0;box-shadow:0 0 9px #6fcea0}
+.live-presence-heading>span{font-size:10px;color:#a8a8b2}
+.live-presence-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px}
+.live-presence-person{display:flex;align-items:center;gap:9px;min-width:0;padding:8px 9px;border-radius:9px;background:rgba(255,255,255,.045)}
+.live-presence-person>span{display:flex;flex:1;min-width:0;flex-direction:column;gap:2px}.live-presence-person strong,.live-presence-person small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.live-presence-person strong{font-size:11px}.live-presence-person small{font-size:9px;color:#a9a9b3}.live-presence-person>b{font-size:9px;font-weight:600;color:#82cda5;white-space:nowrap}.live-presence-person>b.is-listening{color:#e7a4a8}
+@media(max-width:700px){.live-presence-panel{padding:11px}.live-presence-list{grid-template-columns:1fr}.dock-playlist-items{max-height:115px}}
+.market-track .queue-track-button{width:26px;height:26px;flex:0 0 26px;margin-left:0}
+@media(max-width:600px){.market-track .queue-track-button{width:23px;height:23px;flex-basis:23px}}

@@ -13,8 +13,10 @@ service cloud.firestore {
         || get(/databases/$(database)/documents/settings/game).data.marketOpen == true;
     }
     function gameEnabled() {
+      // A missing gameEnabled field means enabled (same default as the app).
       return !exists(/databases/$(database)/documents/settings/game)
-        || get(/databases/$(database)/documents/settings/game).data.gameEnabled != false;
+        || !('gameEnabled' in get(/databases/$(database)/documents/settings/game).data)
+        || get(/databases/$(database)/documents/settings/game).data.gameEnabled == true;
     }
     function playerActive() {
       return !exists(/databases/$(database)/documents/players/$(request.auth.uid))
@@ -64,11 +66,13 @@ service cloud.firestore {
     match /playerPresence/{uid} {
       allow read: if signedIn();
       allow create, update: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['displayName', 'photoData', 'trackTitle', 'artist', 'rank', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'photoData', 'trackTitle', 'artist', 'rank', 'page', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['displayName', 'trackTitle', 'artist', 'rank', 'page', 'updatedAt'])
         && request.resource.data.displayName is string
         && request.resource.data.trackTitle is string
         && request.resource.data.artist is string
-        && request.resource.data.rank is int
+        && request.resource.data.rank is int && request.resource.data.rank >= 0 && request.resource.data.rank <= 2000
+        && request.resource.data.page in ['overview', 'market', 'collection', 'players', 'history', 'admin']
         && request.resource.data.updatedAt is int
         && (!('photoData' in request.resource.data) || request.resource.data.photoData == null || request.resource.data.photoData is string);
       allow delete: if isOwner(uid) || isAdmin();
