@@ -112,6 +112,17 @@ service cloud.firestore {
       match /tracks/{trackId} { allow read: if signedIn(); allow write: if isAdmin(); }
       match /trackChunks/{chunkId} { allow read: if signedIn(); allow write: if isAdmin(); }
     }
+    match /linkedinClicks/{uid} {
+      allow read: if isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName','count','lastAt'])
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 40
+        && request.resource.data.count == 1;
+      allow update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName','count','lastAt'])
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 40
+        && request.resource.data.count == resource.data.count + 1;
+    }
     match /settings/{settingId} { allow read: if signedIn(); allow write: if isAdmin(); }
     match /portfolios/{uid} {
       allow read: if signedIn();

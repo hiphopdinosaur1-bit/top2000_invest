@@ -573,3 +573,21 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 .mini-achievement i{font-style:normal;font-size:17px;color:#f0d18a}
 .mini-achievement small{font-size:10px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:700px){.topbar-badges{padding:7px 8px}.topbar-badges span{display:none}.profile-badge-strip{gap:3px}.profile-badge-strip i{width:18px;height:18px}}
+
+/* v18.5: vorig / pauze-play / volgend onder "Nu aan het draaien" */
+.dock-transport{display:none}
+.player-dock:not(.is-minimized) .dock-transport{display:flex;align-items:center;gap:12px;margin:2px 0 4px}
+.dock-transport .transport-btn{width:40px;height:40px;min-height:40px;border-radius:50%;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.dock-transport .transport-play{width:50px;height:50px;min-height:50px;background:var(--pink);border-color:var(--pink);color:#fff}
+.dock-transport .transport-btn:disabled{opacity:.3;cursor:default}
+.player-dock .transport-compact{display:contents}
+.player-dock:not(.is-minimized) .transport-compact{display:none}
+@media(max-width:700px){
+  .player-dock:not(.is-minimized) .dock-transport{display:none}
+  .player-dock:not(.is-minimized) .transport-compact{display:contents}
+  .player-dock:not(.is-minimized) .transport-compact .dock-playpause{display:inline-flex}
+  .player-dock:not(.is-minimized) .transport-compact .icon-button{flex:0 0 36px;width:36px;min-width:36px;height:36px}
+}
+
+.linkedin-clicks{list-style:none;margin:6px 0 0;padding:0;font-size:11px;color:#aaa5b1;max-width:520px}
+.linkedin-clicks li{display:flex;justify-content:space-between;gap:16px;padding:5px 0;border-bottom:1px solid var(--line)}
