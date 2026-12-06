@@ -12,6 +12,7 @@ export type Holding = {
   artist: string
   year: number | null
   price: number
+  originalPurchasePrice?: number
   boughtAt: number
   previousRank?: number | null
   previousPrice?: number | null
@@ -23,9 +24,9 @@ export type Portfolio = {
   createdAt?: unknown
   updatedAt?: unknown
   lastPurchase?: { rankKey: string; rank: number; price: number; at: number }
-  lastSale?: { rankKey: string; rank: number; price: number; at: number }
+  lastSale?: { rankKey: string; rank: number; price: number; originalPrice?: number; at: number }
   lastRevaluation?: { editionId: string; at: number; totalBefore: number; totalAfter: number }
 }
 
-export type PublicPlayer = { displayName: string; photoData?: string | null; isTestAccount?: boolean }
+export type PublicPlayer = { displayName: string; photoData?: string | null }
 export type PlayerStanding = { uid: string; profile: PublicPlayer; portfolio: Portfolio }
