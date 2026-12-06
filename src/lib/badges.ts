@@ -1,4 +1,5 @@
 import type { Holding } from '../types'
+import { genresForTrack } from '../data/trackGenres'
 
 export type Badge = { id:string; name:string; category:string; rarity:'common'|'uncommon'|'rare'|'epic'|'legendary'; kind:'dynamic'|'permanent'|'annual'|'secret'; icon:string; description:string; requirement:string }
 const rows: Array<[string,string,string,string,string,string,string]> = [
@@ -18,9 +19,12 @@ const hasArtist=(holdings:Holding[], names:string[])=>holdings.filter(h=>names.s
 export function evaluateBadges(holdings:Holding[], transactions:Array<{type:string;rank:number;title:string;artist:string;amount:number;at:number}>, cash:number){
  const count=holdings.length, artists=new Set(holdings.map(h=>h.artist.toLocaleLowerCase())).size, sold=transactions.filter(t=>t.type==='sell')
  const decades=new Set(holdings.map(h=>h.year?Math.floor(h.year/10)*10:null).filter(Boolean)).size
+ const genreCounts = new Map<string,number>()
+ holdings.forEach(h=>genresForTrack(h).forEach(g=>genreCounts.set(g,(genreCounts.get(g)??0)+1)))
+ const hasGenre=(...terms:string[])=>[...genreCounts.entries()].filter(([g])=>terms.some(t=>g.includes(t))).reduce((n,[,c])=>n+c,0)
  const tests:Record<string,boolean>={
  'badge-001':hasArtist(holdings,['queen'])>=3,'badge-002':hasArtist(holdings,['abba'])>=2,'badge-003':hasArtist(holdings,['beatles'])>=4,'badge-004':hasArtist(holdings,['metallica','iron maiden','rammstein','slayer','black sabbath','judas priest'])>=3,'badge-005':hasArtist(holdings,['marco borsato'])>=3,'badge-006':hasArtist(holdings,['fleetwood mac'])>=2,'badge-007':hasArtist(holdings,['bruce springsteen'])>=2,'badge-008':hasArtist(holdings,['pink floyd'])>=3,'badge-010':artists>=10,
- 'badge-020':artists>=8,'badge-021':holdings.filter(h=>h.rank<=250).length>=5,'badge-022':holdings.filter(h=>h.rank>=1500).length>=5,'badge-023':cash+holdings.reduce((n,h)=>n+h.price,0)>0&&cash/(cash+holdings.reduce((n,h)=>n+h.price,0))<=.05,'badge-024':artists>=10,'badge-025':count>=10&&sold.length===0,'badge-027':holdings.filter(h=>h.rank>=1500).length>=5,'badge-028':transactions.length>=20,'badge-029':holdings.filter(h=>h.rank>=1800).length>=3,'badge-030':count>=10&&Math.max(...Array.from(new Set(holdings.map(h=>h.artist)),a=>holdings.filter(h=>h.artist===a).length),0)<=Math.ceil(count*.2),
+ 'badge-011':hasGenre('disco')>=3,'badge-012':hasGenre('rock','metal')>=5,'badge-013':hasGenre('synthpop')>=3,'badge-014':hasGenre('grunge')>=2,'badge-015':hasGenre('classical','opera')>=2,'badge-016':holdings.filter(h=>/neder|dutch|palingsound|hollands/i.test(genresForTrack(h).join(' ')) || /^(Doe Maar|BLØF|De Dijk|Frank Boeijen|Boudewijn de Groot|Marco Borsato|Guus Meeuwis|André Hazes)/i.test(h.artist)).length>=3,'badge-020':artists>=8,'badge-021':holdings.filter(h=>h.rank<=250).length>=5,'badge-022':holdings.filter(h=>h.rank>=1500).length>=5,'badge-023':cash+holdings.reduce((n,h)=>n+h.price,0)>0&&cash/(cash+holdings.reduce((n,h)=>n+h.price,0))<=.05,'badge-024':artists>=10,'badge-025':count>=10&&sold.length===0,'badge-027':holdings.filter(h=>h.rank>=1500).length>=5,'badge-028':transactions.length>=20,'badge-029':holdings.filter(h=>h.rank>=1800).length>=3,'badge-030':count>=10&&Math.max(...Array.from(new Set(holdings.map(h=>h.artist)),a=>holdings.filter(h=>h.artist===a).length),0)<=Math.ceil(count*.2),
  'badge-040':decades>=4,'badge-050':cash<100,'badge-052':sold.length>=1,'badge-058':holdings.filter(h=>h.rank>=1000).length>=10,'badge-060':count>=10,'badge-061':count>=1,'badge-062':count>=5,'badge-063':count>=10,'badge-064':count>=20,'badge-065':count>=40,'badge-066':sold.length>=1,'badge-067':transactions.length>=10,'badge-069':new Set(holdings.map(h=>h.year).filter(Boolean)).size>=20,'badge-070':transactions.some(t=>{const hour=new Date(t.at).getHours();return hour>=0&&hour<5})
  }
  return BADGES.map(b=>({...b,unlocked:tests[b.id]===true,progress:tests[b.id]===true?1:0}))

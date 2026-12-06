@@ -557,3 +557,19 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 .live-person-activity{display:block;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10px;line-height:1.35}
 .live-presence-person{align-items:center}
 @media(max-width:700px){.player-dock:not(.is-minimized) .dock-watermark-logo{display:none}.player-dock:not(.is-minimized) .dock-actions{z-index:10}.live-person-activity{max-width:100%}}
+
+/* v18.4.0 — badges move into the brand/header area and player profiles */
+.topbar-badges{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid rgba(255,255,255,.13);border-radius:11px;background:rgba(255,255,255,.055);color:var(--text);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.topbar-badges b{display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:20px;background:rgba(229,61,70,.18);color:#ff858a;font-size:11px}
+.topbar-badges.active{border-color:rgba(229,61,70,.5);background:rgba(229,61,70,.1)}
+.profile-badge-strip{display:flex;align-items:center;gap:4px;margin-top:5px}
+.profile-badge-strip i{display:grid;place-items:center;width:20px;height:20px;border-radius:7px;background:linear-gradient(145deg,#343944,#171a22);border:1px solid rgba(255,255,255,.16);font-style:normal;font-size:12px;color:#f2d18c}
+.profile-badge-strip button{border:0;background:none;color:var(--muted);font-size:10px;padding:2px 3px;cursor:pointer}
+.opponent-badges{margin:18px 0 22px;padding:15px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.025)}
+.opponent-badges h3{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px}
+.opponent-badges h3 span{font-size:11px;color:var(--muted);font-weight:500}
+.opponent-badge-list{display:flex;flex-wrap:wrap;gap:9px}
+.mini-achievement{display:flex;align-items:center;gap:7px;padding:6px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.035);max-width:180px}
+.mini-achievement i{font-style:normal;font-size:17px;color:#f0d18a}
+.mini-achievement small{font-size:10px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:700px){.topbar-badges{padding:7px 8px}.topbar-badges span{display:none}.profile-badge-strip{gap:3px}.profile-badge-strip i{width:18px;height:18px}}
