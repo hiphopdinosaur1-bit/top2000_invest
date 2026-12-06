@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
-import { collection, doc, getDoc, getDocs, onSnapshot, query as firestoreQuery, where, serverTimestamp, setDoc, updateDoc, deleteDoc, writeBatch, runTransaction } from 'firebase/firestore'
-import { ArrowUpRight, Camera, Check, Disc3, FileSpreadsheet, LogOut, Music2, Search, ShieldCheck, ShoppingCart, Sparkles, Users, Wallet, X, Upload, AlertTriangle, CircleHelp, Menu, Play, Settings, UserRound, ChevronDown, ChevronUp } from 'lucide-react'
+import { collection, doc, getDoc, getDocs, onSnapshot, query as firestoreQuery, where, orderBy, limit, serverTimestamp, setDoc, updateDoc, deleteDoc, writeBatch, runTransaction } from 'firebase/firestore'
+import { ArrowUpRight, Camera, Check, Disc3, FileSpreadsheet, LogOut, Music2, Search, ShieldCheck, ShoppingCart, Sparkles, Users, Wallet, X, Upload, AlertTriangle, CircleHelp, Menu, Play, Settings, UserRound, ChevronDown, ChevronUp, Pause } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { auth, db, firebaseConfigured, keepSessionOnDevice } from './lib/firebase'
@@ -36,13 +36,11 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'overview' | 'market' | 'collection' | 'players' | 'history' | 'admin'>('overview')
   const [isAdmin, setIsAdmin] = useState(false)
   const [marketOpen, setMarketOpen] = useState(true)
-  const [gameEnabled, setGameEnabled] = useState(true)
-  const [resetTargetUid, setResetTargetUid] = useState('')
   const [activeEdition, setActiveEdition] = useState('Top 2000 – 2025')
   const [activeEditionId, setActiveEditionId] = useState('')
   const [marketTracks, setMarketTracks] = useState<Track[]>(tracks)
   const [savedEditionId, setSavedEditionId] = useState('')
-  const [adminPlayers, setAdminPlayers] = useState<Array<{uid:string;displayName:string;email:string;isBlocked:boolean}>>([])
+  const [adminPlayers, setAdminPlayers] = useState<Array<{uid:string;displayName:string;email:string;isBlocked:boolean;isTestAccount:boolean}>>([])
   const [editionHistory, setEditionHistory] = useState<Array<{id:string;name:string;status:string;importedAt:number;sourceFile:string;trackCount:number}>>([])
   const [adminTransactions, setAdminTransactions] = useState<Array<{id:string;playerId:string;type:string;rank:number;title:string;artist:string;amount:number;at:number}>>([])
   const [myTransactions, setMyTransactions] = useState<Array<{id:string;type:string;rank:number;title:string;artist:string;amount:number;at:number}>>([])
@@ -50,6 +48,25 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [playingPreview, setPlayingPreview] = useState<{track:Track;videoId:string;videoTitle:string;channelTitle:string}|null>(null)
   const [playerMinimized, setPlayerMinimized] = useState(false)
+  const [isPlaying, setIsPlaying] = useState(true)
+  const playerFrame = useRef<HTMLIFrameElement>(null)
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== 'https://www.youtube-nocookie.com' || typeof e.data !== 'string') return
+      try {
+        const d = JSON.parse(e.data)
+        if (d.event === 'onStateChange' && typeof d.info === 'number') setIsPlaying(d.info === 1 || d.info === 3)
+        else if (d.event === 'infoDelivery' && d.info && typeof d.info.playerState === 'number') setIsPlaying(d.info.playerState === 1 || d.info.playerState === 3)
+      } catch { /* bericht is geen JSON */ }
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+  function togglePlayback() {
+    const next = !isPlaying
+    setIsPlaying(next)
+    playerFrame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: next ? 'playVideo' : 'pauseVideo', args: [] }), 'https://www.youtube-nocookie.com')
+  }
   const [previewLoadingRank, setPreviewLoadingRank] = useState<number|null>(null)
   const [youtubeChoices, setYoutubeChoices] = useState<Array<{videoId:string;title:string;channelTitle:string}>>([])
   const [youtubeError, setYoutubeError] = useState('')
@@ -84,17 +101,11 @@ export default function App() {
     void keepSessionOnDevice()
     let profileUnsubscribe: (() => void) | undefined
     let portfolioUnsubscribe: (() => void) | undefined
-    let publicProfilesUnsubscribe: (() => void) | undefined
-    let portfoliosUnsubscribe: (() => void) | undefined
     const unsubscribe = onAuthStateChanged(firebaseAuth, (currentUser) => {
       profileUnsubscribe?.()
       portfolioUnsubscribe?.()
-      publicProfilesUnsubscribe?.()
-      portfoliosUnsubscribe?.()
       profileUnsubscribe = undefined
       portfolioUnsubscribe = undefined
-      publicProfilesUnsubscribe = undefined
-      portfoliosUnsubscribe = undefined
       setUser(currentUser)
       setProfile(null)
       setPortfolio(null)
@@ -104,24 +115,29 @@ export default function App() {
         void getDoc(doc(firestore, 'admins', currentUser.uid)).then(s => setIsAdmin(s.exists() && s.data().enabled === true)).catch(e => setError(errorMessage(e)))
         void ensurePlayerProfile(currentUser).catch((e) => setError(errorMessage(e)))
         setPlayersLoading(true)
-        const publicProfiles = new Map<string, PublicPlayer>()
-        const publicPortfolios = new Map<string, Portfolio>()
-        const publishStandings = () => {
-          const rows: PlayerStanding[] = []
-          publicProfiles.forEach((publicProfile, uid) => {
-            const playerPortfolio = publicPortfolios.get(uid)
-            if (playerPortfolio) rows.push({ uid, profile: publicProfile, portfolio: playerPortfolio })
-          })
-          rows.sort((a, b) => {
-            const aValue = a.portfolio.cash + Object.values(a.portfolio.holdings ?? {}).reduce((n, h) => n + h.price, 0)
-            const bValue = b.portfolio.cash + Object.values(b.portfolio.holdings ?? {}).reduce((n, h) => n + h.price, 0)
-            return bValue - aValue || Object.keys(b.portfolio.holdings ?? {}).length - Object.keys(a.portfolio.holdings ?? {}).length
-          })
-          setStandings(rows); setPlayersLoading(false)
+        // Groepsgegevens zijn niet realtime nodig. Eénmalig ophalen voorkomt dat iedere
+        // portfolio-wijziging naar iedere ingelogde speler wordt doorgestuurd.
+        const standingsCacheKey = 'top2000-standings-v2'
+        const cachedStandings = readJsonCache<PlayerStanding[]>(standingsCacheKey, 60_000)
+        if (cachedStandings) { setStandings(cachedStandings); setPlayersLoading(false) }
+        else {
+          setPlayersLoading(true)
+          void Promise.all([getDocs(collection(firestore, 'publicProfiles')), getDocs(collection(firestore, 'portfolios'))])
+            .then(([profilesSnap, portfoliosSnap]) => {
+              const profiles = new Map(profilesSnap.docs.map(d => [d.id, d.data() as PublicPlayer]))
+              const rows: PlayerStanding[] = portfoliosSnap.docs.flatMap(d => {
+                const publicProfile = profiles.get(d.id)
+                return publicProfile && publicProfile.isTestAccount !== true ? [{ uid:d.id, profile:publicProfile, portfolio:d.data() as Portfolio }] : []
+              })
+              rows.sort((a,b) => {
+                const av=a.portfolio.cash+Object.values(a.portfolio.holdings??{}).reduce((n,h)=>n+h.price,0)
+                const bv=b.portfolio.cash+Object.values(b.portfolio.holdings??{}).reduce((n,h)=>n+h.price,0)
+                return bv-av || Object.keys(b.portfolio.holdings??{}).length-Object.keys(a.portfolio.holdings??{}).length
+              })
+              setStandings(rows); writeJsonCache(standingsCacheKey, rows); setPlayersLoading(false)
+            }).catch(e => { setError(errorMessage(e)); setPlayersLoading(false) })
         }
-        publicProfilesUnsubscribe = onSnapshot(collection(firestore, 'publicProfiles'), (snap) => { snap.docs.forEach(d => publicProfiles.set(d.id, d.data() as PublicPlayer)); publishStandings() }, (e) => { setError(errorMessage(e)); setPlayersLoading(false) })
-        portfoliosUnsubscribe = onSnapshot(collection(firestore, 'portfolios'), (snap) => { snap.docs.forEach(d => publicPortfolios.set(d.id, d.data() as Portfolio)); publishStandings() }, (e) => { setError(errorMessage(e)); setPlayersLoading(false) })
-        const liveUnsubscribe = onSnapshot(collection(firestore, 'playerPresence'), snap => setLiveListeners(snap.docs.map(d => ({uid:d.id,...d.data()} as {uid:string;displayName:string;photoData?:string|null;trackTitle:string;artist:string;rank:number;updatedAt:number})).filter(x => x.uid !== currentUser.uid && Date.now()-x.updatedAt < 120000)), e => setError(errorMessage(e)))
+        const liveUnsubscribe = onSnapshot(collection(firestore, 'playerPresence'), snap => setLiveListeners(snap.docs.map(d => ({uid:d.id,...d.data()} as {uid:string;displayName:string;photoData?:string|null;trackTitle:string;artist:string;rank:number;updatedAt:number})).filter(x => x.uid !== currentUser.uid && Date.now()-x.updatedAt < 120000)), e => { setLiveListeners([]); if ((e as {code?:string}).code !== 'permission-denied') setNotice('Live luisterstatus is tijdelijk niet beschikbaar.') })
         profileUnsubscribe = onSnapshot(doc(firestore, 'players', currentUser.uid), (snap) => {
           if (snap.exists()) { setProfile(snap.data() as PlayerProfile); setNeedsName(false); if (!window.localStorage.getItem(`top2000-guide-${currentUser.uid}`)) setShowWelcomeGuide(true) }
           else { setProfile(null); setNeedsName(true) }
@@ -131,7 +147,7 @@ export default function App() {
           if (snap.exists()) setPortfolio(snap.data() as Portfolio)
           else void ensurePortfolio(currentUser.uid).catch((e) => setError(errorMessage(e)))
         }, (e) => setError(errorMessage(e)))
-        const myTransactionsUnsubscribe = onSnapshot(firestoreQuery(collection(firestore, 'transactions'), where('playerId', '==', currentUser.uid)), (snap) => { setMyTransactions(snap.docs.filter(d => d.data().playerId === currentUser.uid).map(d => ({ id:d.id, type:d.data().type, rank:d.data().rank, title:d.data().title, artist:d.data().artist, amount:d.data().amount, at:d.data().at })).sort((a,b)=>b.at-a.at).slice(0,100)) }, (e) => setError(errorMessage(e)))
+        const myTransactionsUnsubscribe = onSnapshot(firestoreQuery(collection(firestore, 'transactions'), where('playerId', '==', currentUser.uid), orderBy('at', 'desc'), limit(100)), (snap) => { setMyTransactions(snap.docs.map(d => ({ id:d.id, type:d.data().type, rank:d.data().rank, title:d.data().title, artist:d.data().artist, amount:d.data().amount, at:d.data().at })).sort((a,b)=>b.at-a.at)) }, (e) => setError(errorMessage(e)))
         const originalPortfolioUnsubscribe = portfolioUnsubscribe
         portfolioUnsubscribe = () => { originalPortfolioUnsubscribe?.(); myTransactionsUnsubscribe(); liveUnsubscribe() }
       } else {
@@ -141,25 +157,28 @@ export default function App() {
         setLoading(false)
       }
     })
-    return () => { unsubscribe(); profileUnsubscribe?.(); portfolioUnsubscribe?.(); publicProfilesUnsubscribe?.(); portfoliosUnsubscribe?.() }
+    return () => { unsubscribe(); profileUnsubscribe?.(); portfolioUnsubscribe?.() }
   }, [])
 
   useEffect(() => {
     if (!user || !db || !profile) return
     const ref = doc(db, 'playerPresence', user.uid)
     if (!playingPreview) { void deleteDoc(ref).catch(() => undefined); return }
-    void setDoc(ref, { displayName: profile.displayName, photoData: profile.photoData || null, trackTitle: playingPreview.track.title, artist: playingPreview.track.artist, rank: playingPreview.track.rank, updatedAt: Date.now() }).catch(e => setError(errorMessage(e)))
+    void getDoc(doc(db, 'publicProfiles', user.uid)).then(publicSnap => {
+      if (publicSnap.data()?.isTestAccount === true) { void deleteDoc(ref).catch(() => undefined); return }
+      return setDoc(ref, { displayName: profile.displayName, photoData: profile.photoData || null, trackTitle: playingPreview.track.title, artist: playingPreview.track.artist, rank: playingPreview.track.rank, updatedAt: Date.now() })
+    }).catch(e => { if ((e as {code?:string}).code !== 'permission-denied') setNotice('Live luisterstatus kon niet worden bijgewerkt.') })
   }, [user?.uid, profile?.displayName, profile?.photoData, playingPreview?.videoId])
 
   useEffect(() => {
     if (!user || !db) return
     const settingsUnsub = onSnapshot(doc(db, 'settings', 'game'), snap => {
-      if (snap.exists()) { const data = snap.data(); setMarketOpen(data.marketOpen !== false); setGameEnabled(data.gameEnabled !== false); setActiveEdition(data.activeEditionId ? (data.activeEdition || 'Top 2000 – 2025') : 'Top 2000 – 2025'); setActiveEditionId(data.activeEditionId || '') }
-      else { setMarketOpen(true); setGameEnabled(true); setActiveEdition('Top 2000 – 2025'); setActiveEditionId('') }
+      if (snap.exists()) { const data = snap.data(); setMarketOpen(data.marketOpen !== false); setActiveEdition(data.activeEditionId ? (data.activeEdition || 'Top 2000 – 2025') : 'Top 2000 – 2025'); setActiveEditionId(data.activeEditionId || '') }
+      else { setMarketOpen(true); setActiveEdition('Top 2000 – 2025'); setActiveEditionId('') }
     })
     if (!isAdmin) { setAdminPlayers([]); return () => settingsUnsub() }
-    const playersUnsub = onSnapshot(collection(db, 'players'), snap => setAdminPlayers(snap.docs.map(d => ({ uid:d.id, displayName:d.data().displayName || 'Onbekend', email:d.data().email || '', isBlocked:d.data().isBlocked === true }))))
-    const transactionsUnsub = onSnapshot(collection(db, 'transactions'), snap => setAdminTransactions(snap.docs.map(d => ({ id:d.id, playerId:d.data().playerId, type:d.data().type, rank:d.data().rank, title:d.data().title, artist:d.data().artist, amount:d.data().amount, at:d.data().at })).sort((a,b)=>b.at-a.at).slice(0,30)))
+    const playersUnsub = onSnapshot(collection(db, 'players'), snap => setAdminPlayers(snap.docs.map(d => ({ uid:d.id, displayName:d.data().displayName || 'Onbekend', email:d.data().email || '', isBlocked:d.data().isBlocked === true, isTestAccount:d.data().isTestAccount === true }))))
+    const transactionsUnsub = onSnapshot(firestoreQuery(collection(db, 'transactions'), orderBy('at', 'desc'), limit(30)), snap => setAdminTransactions(snap.docs.map(d => ({ id:d.id, playerId:d.data().playerId, type:d.data().type, rank:d.data().rank, title:d.data().title, artist:d.data().artist, amount:d.data().amount, at:d.data().at })).sort((a,b)=>b.at-a.at).slice(0,30)))
     const editionsUnsub = onSnapshot(collection(db, 'editions'), snap => setEditionHistory(snap.docs.map(d => ({ id:d.id, name:String(d.data().name || d.id), status:String(d.data().status || 'onbekend'), importedAt:Number(d.data().importedAt || 0), sourceFile:String(d.data().sourceFile || ''), trackCount:Number(d.data().trackCount || 0) })).sort((a,b)=>b.importedAt-a.importedAt)))
     return () => { settingsUnsub(); playersUnsub(); transactionsUnsub(); editionsUnsub() }
   }, [user, isAdmin])
@@ -167,11 +186,27 @@ export default function App() {
 
   useEffect(() => {
     if (!db || !user || !activeEditionId) { setMarketTracks(tracks); return }
-    const unsub = onSnapshot(collection(db, 'editions', activeEditionId, 'tracks'), snap => {
-      const next = snap.docs.map(d => { const x=d.data(); return { rank:x.rank, title:x.title, artist:x.artist, year:x.year ?? null, price:2001-x.rank, previousRank:Number.isInteger(x.previousRank)?x.previousRank:null, previousPrice:Number.isInteger(x.previousPrice)?x.previousPrice:null, rankHistory:x.rankHistory ?? tracks.find(t=>t.rank===x.rank)?.rankHistory ?? {} } as Track }).sort((a,b)=>a.rank-b.rank)
-      if (next.length === 2000) setMarketTracks(next)
-    }, e => setError(errorMessage(e)))
-    return () => unsub()
+    let cancelled = false
+    const cacheKey = `top2000-edition-${activeEditionId}-v2`
+    const cached = readJsonCache<Track[]>(cacheKey, 7 * 24 * 60 * 60 * 1000)
+    if (cached?.length === 2000) { setMarketTracks(cached); return }
+    void (async () => {
+      try {
+        const chunksSnap = await getDocs(collection(db, 'editions', activeEditionId, 'trackChunks'))
+        let raw: Array<Record<string, unknown>> = []
+        if (!chunksSnap.empty) {
+          chunksSnap.docs.sort((a,b)=>Number(a.id)-Number(b.id)).forEach(d => { const chunk=d.data().items; if (Array.isArray(chunk)) raw.push(...chunk as Array<Record<string,unknown>>) })
+        } else {
+          // Eenmalige compatibiliteitsroute voor oudere edities die nog 2.000 losse docs gebruiken.
+          const legacySnap = await getDocs(collection(db, 'editions', activeEditionId, 'tracks'))
+          raw = legacySnap.docs.map(d=>d.data())
+        }
+        const next = raw.map(x => ({ rank:Number(x.rank), title:String(x.title||''), artist:String(x.artist||''), year:x.year == null ? null : Number(x.year), price:2001-Number(x.rank), previousRank:Number.isInteger(x.previousRank)?Number(x.previousRank):null, previousPrice:Number.isInteger(x.previousPrice)?Number(x.previousPrice):null, rankHistory:(x.rankHistory as Record<string,number|null>) ?? tracks.find(t=>t.rank===Number(x.rank))?.rankHistory ?? {} } as Track)).sort((a,b)=>a.rank-b.rank)
+        if (!cancelled && next.length === 2000) { setMarketTracks(next); writeJsonCache(cacheKey,next) }
+        else if (!cancelled) setError(`De actieve editie bevat ${next.length} nummers; verwacht 2.000.`)
+      } catch (e) { if (!cancelled) setError(errorMessage(e)) }
+    })()
+    return () => { cancelled = true }
   }, [user, activeEditionId])
 
   useEffect(() => {
@@ -195,6 +230,26 @@ export default function App() {
       setPortfolioHistory(points)
     }, e => setError(errorMessage(e)))
   }, [user])
+
+  async function refreshStandings() {
+    if (!db) return
+    setPlayersLoading(true)
+    try {
+      const [profilesSnap, portfoliosSnap] = await Promise.all([getDocs(collection(db, 'publicProfiles')), getDocs(collection(db, 'portfolios'))])
+      const profiles = new Map(profilesSnap.docs.map(d => [d.id, d.data() as PublicPlayer]))
+      const rows: PlayerStanding[] = portfoliosSnap.docs.flatMap(d => {
+        const publicProfile = profiles.get(d.id)
+        return publicProfile && publicProfile.isTestAccount !== true ? [{ uid:d.id, profile:publicProfile, portfolio:d.data() as Portfolio }] : []
+      })
+      rows.sort((a,b) => {
+        const av=a.portfolio.cash+Object.values(a.portfolio.holdings??{}).reduce((n,h)=>n+h.price,0)
+        const bv=b.portfolio.cash+Object.values(b.portfolio.holdings??{}).reduce((n,h)=>n+h.price,0)
+        return bv-av || Object.keys(b.portfolio.holdings??{}).length-Object.keys(a.portfolio.holdings??{}).length
+      })
+      setStandings(rows); writeJsonCache('top2000-standings-v2', rows)
+    } catch (e) { setError(errorMessage(e)) }
+    finally { setPlayersLoading(false) }
+  }
 
   const filteredTracks = useMemo(() => {
     const term = query.trim().toLocaleLowerCase('nl-NL')
@@ -274,18 +329,18 @@ export default function App() {
     setBuyingRank(track.rank); setError(''); setMarketError(''); setMarketNotice('')
     try {
       await buyTrack(user.uid, track)
-      setMarketError(''); setMarketNotice(`${track.title} van ${track.artist} toegevoegd aan je portfolio.`)
+      setMarketError(''); setMarketNotice(`${track.title} van ${track.artist} toegevoegd aan je portfolio.`); void refreshStandings()
     } catch (e) { setMarketError(errorMessage(e)) }
     finally { setBuyingRank(null) }
   }
 
   async function confirmSell() {
-    if (!user || !pendingSale || !marketOpen || !gameEnabled) return
+    if (!user || !pendingSale || !marketOpen) return
     const holding = pendingSale
     setSellingRank(holding.rank); setError(''); setMarketError(''); setMarketNotice('')
     try {
       await sellTrack(user.uid, holding)
-      setMarketError(''); setMarketNotice(`${holding.title} verkocht. ${money(Math.floor((holding.originalPurchasePrice ?? holding.price) * 0.9))} (90% van de aankoopprijs) is toegevoegd aan je saldo.`)
+      setMarketError(''); setMarketNotice(`${holding.title} verkocht. ${money(holding.price)} is toegevoegd aan je saldo.`); void refreshStandings()
       setPendingSale(null)
     } catch (e) { setMarketError(`${errorMessage(e)} Controleer of de nieuwste Firestore-regels zijn gepubliceerd.`) }
     finally { setSellingRank(null) }
@@ -345,13 +400,13 @@ export default function App() {
     try {
       const editionId = `edition-${Date.now()}`
       await setDoc(doc(db, 'editions', editionId), { name: importName.trim(), trackCount: importedTracks.length, status: 'draft', importedAt: Date.now(), importedBy: user?.uid, sourceFile: importFileName, matchedCount: importedTracks.filter(t=>t.matchRank !== null).length, unmatchedCount: importedTracks.filter(t=>t.matchRank === null).length })
-      for (let offset=0; offset<importedTracks.length; offset+=450) {
-        const batch = writeBatch(db)
-        importedTracks.slice(offset,offset+450).forEach(track => {
-          batch.set(doc(db!, 'editions', editionId, 'tracks', String(track.rank)), { rank:track.rank, title:track.title, artist:track.artist, year:track.year, previousRank:track.matchRank, previousPrice:track.matchRank ? 2001-track.matchRank : null, rankHistory:track.rankHistory, matchStatus:track.matchStatus })
-        })
-        await batch.commit()
-        setImportProgress(`${Math.min(offset+450,importedTracks.length).toLocaleString('nl-NL')} / 2.000 nummers opgeslagen…`)
+      // 20 documenten van 100 nummers in plaats van 2.000 losse trackdocumenten.
+      // Dit houdt de editie ruim onder de Firestore-documentlimiet en maakt laden goedkoop.
+      const chunkSize = 100
+      for (let offset=0; offset<importedTracks.length; offset+=chunkSize) {
+        const items = importedTracks.slice(offset,offset+chunkSize).map(track => ({ rank:track.rank, title:track.title, artist:track.artist, year:track.year, previousRank:track.matchRank, previousPrice:track.matchRank ? 2001-track.matchRank : null, rankHistory:track.rankHistory, matchStatus:track.matchStatus }))
+        await setDoc(doc(db, 'editions', editionId, 'trackChunks', String(Math.floor(offset/chunkSize)).padStart(2,'0')), { items, count:items.length })
+        setImportProgress(`${Math.min(offset+chunkSize,importedTracks.length).toLocaleString('nl-NL')} / 2.000 nummers opgeslagen…`)
       }
       await setDoc(doc(db, 'editions', editionId), { status:'ready-for-review', completedAt:Date.now() }, { merge:true })
       setSavedEditionId(editionId)
@@ -359,6 +414,37 @@ export default function App() {
       setImportedTracks([])
     } catch (e) { setImportError(errorMessage(e)) }
     finally { setImportBusy(false); setImportProgress('') }
+  }
+
+  async function migrateActiveEditionToChunks() {
+    if (!db || !isAdmin || !activeEditionId) return
+    const ok = window.confirm('De actieve editie omzetten naar 20 compacte documenten? De 2.000 oude trackdocumenten worden pas verwijderd nadat alle nieuwe chunks veilig zijn opgeslagen.')
+    if (!ok) return
+    setAdminBusy(true); setError(''); setNotice('Actieve editie wordt geoptimaliseerd…')
+    try {
+      const chunksRef = collection(db, 'editions', activeEditionId, 'trackChunks')
+      const [existingChunks, legacy] = await Promise.all([getDocs(chunksRef), getDocs(collection(db, 'editions', activeEditionId, 'tracks'))])
+      const chunkCount = existingChunks.docs.reduce((n,d)=>n+Number(d.data().count || (Array.isArray(d.data().items) ? d.data().items.length : 0)),0)
+      if (chunkCount === 2000) {
+        for (let offset=0; offset<legacy.docs.length; offset+=450) { const batch=writeBatch(db); legacy.docs.slice(offset,offset+450).forEach(d=>batch.delete(d.ref)); await batch.commit() }
+        setNotice('Deze editie was al omgezet naar compacte documenten. Eventuele oude restanten zijn opgeruimd.')
+        return
+      }
+      if (legacy.size !== 2000) throw new Error(`Verwachtte 2.000 oude trackdocumenten, maar vond ${legacy.size}; bestaande chunks bevatten ${chunkCount}. Er is niets verwijderd.`)
+      const rows = legacy.docs.map(d => d.data())
+      for (let offset=0; offset<rows.length; offset+=100) {
+        const items = rows.slice(offset,offset+100)
+        await setDoc(doc(db, 'editions', activeEditionId, 'trackChunks', String(Math.floor(offset/100)).padStart(2,'0')), { items, count:items.length })
+      }
+      for (let offset=0; offset<legacy.docs.length; offset+=450) {
+        const batch = writeBatch(db)
+        legacy.docs.slice(offset,offset+450).forEach(d=>batch.delete(d.ref))
+        await batch.commit()
+      }
+      window.localStorage.removeItem(`top2000-edition-${activeEditionId}-v2`)
+      setNotice('Actieve editie geoptimaliseerd: 2.000 losse documenten zijn vervangen door 20 compacte documenten. De volgende laadbeurt gebruikt de zuinige structuur.')
+    } catch (e) { setError(`Optimaliseren is niet volledig gelukt: ${errorMessage(e)} Controleer de editie voordat je opnieuw probeert.`) }
+    finally { setAdminBusy(false) }
   }
 
   async function runAnnualRollover() {
@@ -370,10 +456,13 @@ export default function App() {
       const editionRef = doc(db, 'editions', savedEditionId)
       const editionSnap = await getDoc(editionRef)
       if (!editionSnap.exists() || editionSnap.data().status !== 'ready-for-review') throw new Error('Deze concepteditie is niet klaar voor verwerking.')
-      const newSnap = await getDocs(collection(db, 'editions', savedEditionId, 'tracks'))
-      if (newSnap.size !== 2000) throw new Error(`De nieuwe editie bevat ${newSnap.size} nummers; verwacht 2.000.`)
+      const chunksSnap = await getDocs(collection(db, 'editions', savedEditionId, 'trackChunks'))
+      let editionRows: Array<Record<string, unknown>> = []
+      if (!chunksSnap.empty) chunksSnap.docs.sort((a,b)=>Number(a.id)-Number(b.id)).forEach(d=>{const items=d.data().items;if(Array.isArray(items)) editionRows.push(...items as Array<Record<string,unknown>>)})
+      else { const legacySnap=await getDocs(collection(db, 'editions', savedEditionId, 'tracks')); editionRows=legacySnap.docs.map(d=>d.data()) }
+      if (editionRows.length !== 2000) throw new Error(`De nieuwe editie bevat ${editionRows.length} nummers; verwacht 2.000.`)
       const byPreviousRank = new Map<number, Track>()
-      newSnap.docs.forEach(d => { const x=d.data(); const t={rank:x.rank,title:x.title,artist:x.artist,year:x.year ?? null,price:2001-x.rank,rankHistory:x.rankHistory ?? {}} as Track; if (Number.isInteger(x.previousRank)) byPreviousRank.set(x.previousRank,t) })
+      editionRows.forEach(x => { const t={rank:Number(x.rank),title:String(x.title),artist:String(x.artist),year:x.year == null ? null : Number(x.year),price:2001-Number(x.rank),rankHistory:(x.rankHistory as Record<string,number|null>) ?? {}} as Track; if (Number.isInteger(x.previousRank)) byPreviousRank.set(Number(x.previousRank),t) })
       const portfoliosSnap = await getDocs(collection(db, 'portfolios'))
       const portfolioDocs = portfoliosSnap.docs
       let processed = 0
@@ -386,7 +475,7 @@ export default function App() {
           const p = portfolioSnap.data() as Portfolio
           const oldHoldings = Object.values(p.holdings ?? {}) as Holding[]
           const newHoldings: Record<string,Holding> = {}
-          oldHoldings.forEach(old => { const next = byPreviousRank.get(old.rank); if (next) newHoldings[String(next.rank)] = { ...old, rank:next.rank, title:next.title, artist:next.artist, year:next.year, price:next.price, originalPurchasePrice:old.originalPurchasePrice ?? old.price, previousRank:old.rank, previousPrice:old.price, rankHistory:next.rankHistory } })
+          oldHoldings.forEach(old => { const next = byPreviousRank.get(old.rank); if (next) newHoldings[String(next.rank)] = { ...old, rank:next.rank, title:next.title, artist:next.artist, year:next.year, price:next.price, previousRank:old.rank, previousPrice:old.price, rankHistory:next.rankHistory } })
           const beforeValue = p.cash + oldHoldings.reduce((n,h)=>n+h.price,0)
           const afterValue = p.cash + Object.values(newHoldings).reduce((n,h)=>n+h.price,0)
           transaction.set(historyRef, { editionId:savedEditionId, editionName:importName.trim(), archivedAt:Date.now(), cash:p.cash, holdings:p.holdings ?? {}, totalBefore:beforeValue, totalAfter:afterValue, droppedCount:oldHoldings.length-Object.keys(newHoldings).length })
@@ -402,26 +491,6 @@ export default function App() {
       setImportMessage(`Jaarovergang voltooid. Alle ${portfolioDocs.length} portefeuilles zijn gecontroleerd; ${processed} zijn in deze run herwaardeerd en eerder verwerkte portefeuilles zijn overgeslagen. De markt staat gesloten.`)
     } catch (e) { setImportError(errorMessage(e)) }
     finally { setAdminBusy(false); setImportProgress('') }
-  }
-
-  async function resetSinglePlayer() {
-    if (!db || !isAdmin || !resetTargetUid) return
-    const target = adminPlayers.find(p => p.uid === resetTargetUid)
-    if (!target) return
-    const ok = window.confirm(`Volledige spelreset voor ${target.displayName}? Account en login blijven bestaan; saldo, aankopen, transacties en portfoliohistorie worden verwijderd.`)
-    if (!ok) return
-    setResetBusy(true); setError(''); setNotice('')
-    try {
-      await setDoc(doc(db, 'portfolios', resetTargetUid), { cash: STARTING_CAPITAL, holdings: {}, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastPurchase: null, lastSale: null, lastRevaluation: null })
-      await updateDoc(doc(db, 'players', resetTargetUid), { isBlocked: false, updatedAt: serverTimestamp() })
-      const txSnap = await getDocs(firestoreQuery(collection(db, 'transactions'), where('playerId', '==', resetTargetUid)))
-      for (let i=0;i<txSnap.docs.length;i+=400) { const batch=writeBatch(db); txSnap.docs.slice(i,i+400).forEach(d=>batch.delete(d.ref)); await batch.commit() }
-      const historySnap = await getDocs(collection(db, 'portfolioHistory', resetTargetUid, 'editions'))
-      for (let i=0;i<historySnap.docs.length;i+=400) { const batch=writeBatch(db); historySnap.docs.slice(i,i+400).forEach(d=>batch.delete(d.ref)); await batch.commit() }
-      await deleteDoc(doc(db, 'playerPresence', resetTargetUid))
-      setNotice(`${target.displayName} is gereset naar 10.000 punten. Account en spelersprofiel zijn behouden.`)
-    } catch (e) { setError(`Accountreset niet volledig afgerond: ${errorMessage(e)} Controleer de gegevens voordat je opnieuw probeert.`) }
-    finally { setResetBusy(false) }
   }
 
   async function resetAllPlayerPoints() {
@@ -447,11 +516,28 @@ export default function App() {
     finally { setResetBusy(false) }
   }
 
-  async function saveGameSettings(next: { marketOpen?: boolean; gameEnabled?: boolean; activeEdition?: string }) {
+  async function saveGameSettings(next: { marketOpen?: boolean; activeEdition?: string }) {
     if (!db || !isAdmin) return
     setAdminBusy(true); setError('')
-    try { await setDoc(doc(db, 'settings', 'game'), { marketOpen, gameEnabled, activeEdition, ...next, updatedAt: serverTimestamp(), updatedBy: user?.uid }, { merge: true }); setNotice('Spelinstellingen opgeslagen.') }
+    try { await setDoc(doc(db, 'settings', 'game'), { marketOpen, activeEdition, ...next, updatedAt: serverTimestamp(), updatedBy: user?.uid }, { merge: true }); setNotice('Spelinstellingen opgeslagen.') }
     catch (e) { setError(errorMessage(e)) }
+    finally { setAdminBusy(false) }
+  }
+
+  async function togglePlayerTestFlag(player: {uid:string;isTestAccount:boolean;displayName:string}) {
+    if (!db || !isAdmin) return
+    setAdminBusy(true)
+    try {
+      const next = !player.isTestAccount
+      await Promise.all([
+        updateDoc(doc(db, 'players', player.uid), { isTestAccount: next, updatedAt: serverTimestamp() }),
+        updateDoc(doc(db, 'publicProfiles', player.uid), { isTestAccount: next, updatedAt: serverTimestamp() }),
+      ])
+      if (next) await deleteDoc(doc(db, 'playerPresence', player.uid)).catch(() => undefined)
+      setStandings(current => current.filter(row => row.uid !== player.uid || !next))
+      writeJsonCache('top2000-standings-v2', standings.filter(row => row.uid !== player.uid || !next))
+      setNotice(`${player.displayName}: ${next ? 'verborgen als testaccount' : 'weer zichtbaar als deelnemer'}.`)
+    } catch (e) { setError(errorMessage(e)) }
     finally { setAdminBusy(false) }
   }
 
@@ -519,7 +605,7 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar">
       <a className="brand" href="/" aria-label="Top 2000 beleggingsspel"><img className="brand-logo" src="/top2000-logo.png" alt="NPO Radio 2 Top 2000"/><span className="brand-caption">BELEGGINGSSPEL</span></a>
-      <div className="topbar-right"><span className="season-pill"><span className={marketOpen ? "live-dot" : "live-dot closed-dot"}/> {activeEdition.toUpperCase()} · {!gameEnabled ? "SPEL UIT" : marketOpen ? "MARKT OPEN" : "MARKT GESLOTEN"}</span>{user && <><div className="help-wrap"><button className="icon-button" onClick={() => setShowWelcomeGuide(v=>!v)} title="Speluitleg" aria-expanded={showWelcomeGuide}><CircleHelp size={17}/></button>{showWelcomeGuide && <><button className="popover-dismiss" aria-label="Uitleg sluiten" onClick={()=>setShowWelcomeGuide(false)}/><section className="player-modal guide-modal guide-popover panel" role="dialog" aria-label="Uitleg van het spel"><button className="modal-close icon-button" onClick={()=>setShowWelcomeGuide(false)} aria-label="Sluiten"><X size={18}/></button><div className="eyebrow"><Sparkles size={14}/> SNELLE SPELUITLEG</div><h2>Zo werkt het spel.</h2><p className="muted">Je belegt niet met echt geld, maar met punten in de jaarlijkse Top 2000.</p><div className="guide-steps"><div><b>01</b><span><strong>Start met 10.000 punten</strong><small>Gebruik je saldo om nummers uit de huidige Top 2000 te kopen.</small></span></div><div><b>02</b><span><strong>Koop slim in</strong><small>Een nummer mag je één keer bezitten. De prijs is 2001 min de notering: hoe hoger het nummer, hoe duurder.</small></span></div><div><b>03</b><span><strong>Volg de jaarlijkse koers</strong><small>Je kunt tussentijds verkopen voor 90% van de oorspronkelijke aankoopprijs. Na de nieuwe uitslag worden je nummers opnieuw gewaardeerd; nummers die verdwijnen leveren nul punten op.</small></span></div><div><b>04</b><span><strong>Versla je vrienden</strong><small>Vergelijk je vermogen op de ranglijst. Je portfolio en transacties blijven bewaard.</small></span></div></div><div className="guide-example"><strong>Voorbeeld uit de echte Top 2000</strong><span>Zij – Marco Borsato: #1566 in 2024 → #116 in 2025.</span><small>De waarde ging daarmee van 435 naar 1.885 punten: +1.450 punten. Een historische stijging is geen garantie voor de volgende editie.</small></div><button className="primary-button guide-start" onClick={()=>{window.localStorage.setItem(`top2000-guide-${user?.uid}`,'seen');setShowWelcomeGuide(false)}}>Begrepen <ArrowUpRight size={17}/></button></section></>}</div><div className="menu-wrap"><button className="icon-button menu-trigger" onClick={()=>setMenuOpen(v=>!v)} aria-label="Menu" aria-expanded={menuOpen}><Menu size={21}/></button>{menuOpen && <><button className="menu-dismiss" aria-label="Menu sluiten" onClick={()=>setMenuOpen(false)}/><div className="account-menu"><div className="menu-profile"><Avatar profile={profile}/><span><strong>{profile?.displayName || "Speler"}</strong><small>Account en spelinstellingen</small></span></div><button onClick={()=>{setAccountOpen(true);setMenuOpen(false)}}><UserRound size={16}/> Account beheren</button>{isAdmin && <button onClick={()=>{setActiveTab("admin");setMenuOpen(false)}}><ShieldCheck size={16}/> Beheer</button>}<button onClick={()=>{setShowPasswordSetup(true);setMenuOpen(false);setPassword('');setConfirmPassword('');setError('')}}><Settings size={16}/> Wachtwoord wijzigen</button><button className="menu-logout" onClick={()=>void logout()}><LogOut size={16}/> Uitloggen</button></div></>}</div></>}</div>
+      <div className="topbar-right"><span className="season-pill"><span className={marketOpen ? "live-dot" : "live-dot closed-dot"}/> {activeEdition.toUpperCase()} · {marketOpen ? "MARKT OPEN" : "MARKT GESLOTEN"}</span>{user && <><div className="help-wrap"><button className="icon-button" onClick={() => setShowWelcomeGuide(v=>!v)} title="Speluitleg" aria-expanded={showWelcomeGuide}><CircleHelp size={17}/></button>{showWelcomeGuide && <><button className="popover-dismiss" aria-label="Uitleg sluiten" onClick={()=>setShowWelcomeGuide(false)}/><section className="player-modal guide-modal guide-popover panel" role="dialog" aria-label="Uitleg van het spel"><button className="modal-close icon-button" onClick={()=>setShowWelcomeGuide(false)} aria-label="Sluiten"><X size={18}/></button><div className="eyebrow"><Sparkles size={14}/> SNELLE SPELUITLEG</div><h2>Zo werkt het spel.</h2><p className="muted">Je belegt niet met echt geld, maar met punten in de jaarlijkse Top 2000.</p><div className="guide-steps"><div><b>01</b><span><strong>Start met 10.000 punten</strong><small>Gebruik je saldo om nummers uit de huidige Top 2000 te kopen.</small></span></div><div><b>02</b><span><strong>Koop slim in</strong><small>Een nummer mag je één keer bezitten. De prijs is 2001 min de notering: hoe hoger het nummer, hoe duurder.</small></span></div><div><b>03</b><span><strong>Volg de jaarlijkse koers</strong><small>Na de nieuwe uitslag worden je nummers opnieuw gewaardeerd. Stijgers worden meer waard; nummers die verdwijnen leveren nul punten op.</small></span></div><div><b>04</b><span><strong>Versla je vrienden</strong><small>Vergelijk je vermogen op de ranglijst. Je portfolio en transacties blijven bewaard.</small></span></div></div><div className="guide-example"><strong>Voorbeeld uit de echte Top 2000</strong><span>Zij – Marco Borsato: #1566 in 2024 → #116 in 2025.</span><small>De waarde ging daarmee van 435 naar 1.885 punten: +1.450 punten. Een historische stijging is geen garantie voor de volgende editie.</small></div><button className="primary-button guide-start" onClick={()=>{window.localStorage.setItem(`top2000-guide-${user?.uid}`,'seen');setShowWelcomeGuide(false)}}>Begrepen <ArrowUpRight size={17}/></button></section></>}</div><div className="menu-wrap"><button className="icon-button menu-trigger" onClick={()=>setMenuOpen(v=>!v)} aria-label="Menu" aria-expanded={menuOpen}><Menu size={21}/></button>{menuOpen && <><button className="menu-dismiss" aria-label="Menu sluiten" onClick={()=>setMenuOpen(false)}/><div className="account-menu"><div className="menu-profile"><Avatar profile={profile}/><span><strong>{profile?.displayName || "Speler"}</strong><small>Account en spelinstellingen</small></span></div><button onClick={()=>{setAccountOpen(true);setMenuOpen(false)}}><UserRound size={16}/> Account beheren</button>{isAdmin && <button onClick={()=>{setActiveTab("admin");setMenuOpen(false)}}><ShieldCheck size={16}/> Beheer</button>}<button onClick={()=>{setShowPasswordSetup(true);setMenuOpen(false);setPassword('');setConfirmPassword('');setError('')}}><Settings size={16}/> Wachtwoord wijzigen</button><button className="menu-logout" onClick={()=>void logout()}><LogOut size={16}/> Uitloggen</button></div></>}</div></>}</div>
     </header>
 
     {!firebaseConfigured ? <main className="setup-wrap"><div className="setup-card"><div className="eyebrow"><ShieldCheck size={15}/> TECHNISCHE INSTELLING</div><h1>De basis staat.<br/><em>Firebase moet nog worden gekoppeld.</em></h1><p>De applicatie is klaar om met je Firebase-project te verbinden. Vul de zes Firebase-waarden in bij de omgevingsvariabelen van Vercel. Je vindt ze in Firebase onder Projectinstellingen → Algemeen → Je apps → SDK-configuratie.</p><div className="code-note">VITE_FIREBASE_API_KEY<br/>VITE_FIREBASE_AUTH_DOMAIN<br/>VITE_FIREBASE_PROJECT_ID<br/>VITE_FIREBASE_STORAGE_BUCKET<br/>VITE_FIREBASE_MESSAGING_SENDER_ID<br/>VITE_FIREBASE_APP_ID</div><p className="muted">Gebruik de waarden uit de Firebase Web SDK-configuratie. Geen service-accountbestand of private key.</p></div></main>
@@ -560,24 +646,23 @@ export default function App() {
           <div className="carousel-dots">{[0,1,2].map(i=><button key={i} className={overviewSlide===i?'active':''} onClick={()=>setOverviewSlide(i)} aria-label={`Toon kaart ${i+1}`}/>)}</div>
         </section>
         <section className="panel record-shelf-panel"><div className="panel-heading"><div><div className="eyebrow">JOUW MUZIEKCOLLECTIE</div><h3>Mijn platenkast</h3><p className="muted">Je verzameling groeit met ieder nummer dat je koopt.</p></div><span className="track-count">{holdingList.length} platen</span></div>{holdingList.length ? <><div className="record-shelf">{holdingList.slice(0,6).map(h=><button className="shelf-record shelf-record-button" key={h.rank} title={`Speel ${h.title} – ${h.artist}`} onClick={()=>void playTrackPreview({...h,price:h.price})}><div className="shelf-sleeve"><Artwork title={h.title} artist={h.artist}/><span className="sleeve-shine"/><span className="shelf-play"><Play size={18} fill="currentColor"/></span></div><strong>{h.title}</strong><small>{h.artist}</small></button>)}</div><button className="text-action shelf-view-all" onClick={()=>setActiveTab('collection')}>Bekijk volledige platenkast <ArrowUpRight size={14}/></button></> : <div className="shelf-empty"><Disc3 size={27}/><span>Je platenkast is nog leeg. Koop nummers om je collectie op te bouwen.</span><button className="text-action" onClick={()=>setActiveTab('market')}>Ontdek de markt <ArrowUpRight size={14}/></button></div>}</section>
-        {liveListeners.length>0 && <section className="panel listening-panel"><div className="eyebrow">NU BIJ DE ANDEREN</div><h3>Luistert momenteel</h3><div className="listening-people">{liveListeners.map(person=><div className="listening-person" key={person.uid}><Avatar profile={{displayName:person.displayName,email:null,photoData:person.photoData}}/><span><strong>{person.displayName}</strong><small>{person.trackTitle} · {person.artist}</small></span><span className="listening-equalizer"><i/><i/><i/></span></div>)}</div></section>}
         <section className="panel chart-panel"><div className="panel-heading"><div><div className="eyebrow">PORTFOLIO-ANALYSE</div><h3>Verdeling van je beleggingen</h3></div><span className="track-count">Aankoopwaarde</span></div>{holdingList.length ? <div className="allocation-list">{[...holdingList].sort((a,b)=>b.price-a.price).slice(0,8).map(item => <div className="allocation-row" key={item.rank}><span>#{item.rank} · {item.title}</span><div className="allocation-track"><i style={{width: `${invested ? item.price / invested * 100 : 0}%`}}/></div><strong>{money(item.price)}</strong></div>)}</div> : <div className="chart-empty">Koop nummers om de verdeling van je portfolio te zien.</div>}<p className="chart-disclaimer">Een historische vermogensgrafiek verschijnt zodra de eerste jaarlijkse herwaardering is opgeslagen. Er wordt nu geen rendement verzonnen.</p></section>
-      </> : activeTab === 'collection' ? <section className="panel collection-panel"><div className="panel-heading"><div><div className="eyebrow">JOUW MUZIEKCOLLECTIE</div><h2>Mijn platenkast</h2><p className="muted">Je volledige verzameling. Speel een nummer af of beheer je positie rechtstreeks vanuit deze lijst.</p></div><span className="track-count">{holdingList.length} platen</span></div><div className="collection-toolbar"><label className="search-box"><Search size={16}/><input value={collectionQuery} onChange={e=>setCollectionQuery(e.target.value)} placeholder="Zoek in je platenkast…" aria-label="Zoek in je platenkast"/></label><span className="muted">{holdingList.filter(h=>`${h.title} ${h.artist}`.toLocaleLowerCase('nl-NL').includes(collectionQuery.toLocaleLowerCase('nl-NL'))).length} resultaten</span></div>{holdingList.length ? <div className="collection-grid">{holdingList.filter(h=>`${h.title} ${h.artist}`.toLocaleLowerCase('nl-NL').includes(collectionQuery.toLocaleLowerCase('nl-NL'))).map(h=><article className="collection-card" key={h.rank}><div className="collection-cover"><Artwork title={h.title} artist={h.artist}/><button className="collection-play" onClick={()=>void playTrackPreview({...h,price:h.price})} title={`Speel ${h.title} af`}><Play size={17} fill="currentColor"/></button></div><div className="collection-meta"><strong>{h.title}</strong><small>{h.artist}</small><small>Notering #{h.rank} · {money(h.price)}</small></div><div className="collection-actions"><button className="buy-button collection-play-text" onClick={()=>void playTrackPreview({...h,price:h.price})} disabled={previewLoadingRank===h.rank}>{previewLoadingRank===h.rank?'Laden…':'Afspelen'}</button><button className="sell-button" onClick={()=>setPendingSale(h)} disabled={!marketOpen || !gameEnabled || sellingRank!==null}>Verkoop</button></div></article>)}</div> : <div className="chart-empty">Je platenkast is nog leeg. Koop nummers via de markt om je collectie te vullen.</div>}{holdingList.length>0 && holdingList.filter(h=>`${h.title} ${h.artist}`.toLocaleLowerCase('nl-NL').includes(collectionQuery.toLocaleLowerCase('nl-NL'))).length===0 && <div className="chart-empty">Geen nummers gevonden voor “{collectionQuery}”.</div>}</section> : activeTab === 'players' ? <section className="panel players-panel"><div className="panel-heading"><div><div className="eyebrow">DE VRIENDENGROEP</div><h2>Deelnemers</h2><p className="muted">Bekijk wie er meedoet en open een portfolio.</p></div><span className="track-count">{standings.length} spelers</span></div>{playersLoading ? <div className="chart-empty">Deelnemers laden…</div> : standings.length ? <div className="players-table">{standings.map((player,index) => { const playerHoldings = Object.values(player.portfolio.holdings ?? {}) as Holding[]; const playerInvested = playerHoldings.reduce((n,h)=>n+h.price,0); const wealth = player.portfolio.cash + playerInvested; return <button className="player-card-row" key={player.uid} onClick={() => setSelectedPlayer(player)}><span className="standing-place">{index+1}</span><Avatar profile={{displayName:player.profile.displayName,email:null,photoData:player.profile.photoData}}/><span className="player-card-name"><strong>{player.profile.displayName}{player.uid === user.uid ? ' (jij)' : ''}</strong><small>{playerHoldings.length} posities · {money(player.portfolio.cash)} vrij</small></span><span className="player-card-value"><strong>{money(wealth)}</strong><small>Aankoopwaarde</small></span><ArrowUpRight size={17}/></button>})}</div> : <div className="chart-empty">Nog geen deelnemers gevonden. Deel de website met je groep.</div>}</section> : activeTab === 'history' ? <section className="panel players-panel"><div className="panel-heading"><div><div className="eyebrow">PERSOONLIJK TRANSACTIELOG</div><h2>Mijn transacties</h2><p className="muted">Je aankopen en verkopen, nieuwste bovenaan.</p></div><span className="track-count">{myTransactions.length} transacties</span></div><div className="admin-transactions">{myTransactions.length ? myTransactions.map(t=><div className="admin-transaction-row" key={t.id}><Artwork title={t.title} artist={t.artist}/><span className={t.type==='buy'?'transaction-buy':'transaction-sell'}>{t.type==='buy'?'KOOP':'VERKOOP'}</span><div><strong>{t.title}</strong><small>{t.artist} · #{t.rank}</small></div><strong>{money(t.amount)}</strong><small>{new Date(t.at).toLocaleString('nl-NL')}</small></div>) : <div className="chart-empty">Je hebt nog geen nummers gekocht of verkocht.</div>}</div></section> : activeTab === 'admin' && !isAdmin ? <section className="panel admin-panel admin-setup-panel"><div className="eyebrow"><ShieldCheck size={14}/> BEHEERDERSINSTELLING</div><h2>Beheer is nog niet geactiveerd.</h2><p className="muted">Je account heeft momenteel geen beheerrechten. Maak één keer een admin-document aan in Firebase. Daarna verschijnt het volledige dashboard hier.</p><div className="admin-uid-box"><span>Jouw Firebase gebruikers-ID (UID)</span><code>{user.uid}</code><button className="sell-button" onClick={() => { void navigator.clipboard?.writeText(user.uid); setNotice('UID gekopieerd.') }}>Kopieer UID</button></div><ol className="admin-setup-steps"><li>Open Firebase Console → Firestore Database → Data.</li><li>Maak een collectie <code>admins</code> (als die nog niet bestaat).</li><li>Maak een document met exact bovenstaande UID als document-ID.</li><li>Voeg veld <code>enabled</code> toe met type <code>boolean</code> en waarde <code>true</code>.</li><li>Ververs deze pagina. De beheerrechten worden automatisch opnieuw gecontroleerd bij opnieuw inloggen.</li></ol><p className="chart-disclaimer">Dit scherm is alleen een uitleg. Je kunt jezelf niet vanuit de app beheerder maken.</p></section> : activeTab === 'admin' && isAdmin ? <section className="panel admin-panel"><div className="panel-heading"><div><div className="eyebrow">SPELBEHEER</div><h2>Beheerdersdashboard</h2><p className="muted">Beheer de markt, editie en deelnemers.</p></div><span className="neutral-tag">ADMIN</span></div><div className="admin-settings"><div className="admin-setting-card"><div><strong>Spelmodus</strong><p className="muted">{gameEnabled ? 'Het spel is actief; handel is mogelijk als de markt open is.' : 'Het spel staat uit; aankopen en verkopen zijn geblokkeerd.'}</p></div><button className={gameEnabled ? 'buy-button danger-button' : 'buy-button'} disabled={adminBusy} onClick={() => void saveGameSettings({gameEnabled:!gameEnabled})}>{gameEnabled ? 'Spel uitschakelen' : 'Spel inschakelen'}</button></div><div className="admin-setting-card"><div><strong>Marktstatus</strong><p className="muted">{marketOpen ? 'Deelnemers kunnen kopen en verkopen.' : 'Handel is tijdelijk geblokkeerd.'}</p></div><button className={marketOpen ? 'buy-button danger-button' : 'buy-button'} disabled={adminBusy} onClick={() => void saveGameSettings({marketOpen:!marketOpen})}>{marketOpen ? 'Markt sluiten' : 'Markt openen'}</button></div><div className="admin-setting-card"><div><strong>Actieve editie</strong><p className="muted">Naam van de Top 2000-lijst die momenteel wordt gebruikt.</p></div><div className="admin-edition"><input value={activeEdition} onChange={e=>setActiveEdition(e.target.value)} aria-label="Actieve editie"/><button className="buy-button" disabled={adminBusy || !activeEdition.trim()} onClick={()=>void saveGameSettings({activeEdition:activeEdition.trim()})}>Opslaan</button></div></div></div><div className="panel-subsection reset-panel"><div><div className="eyebrow">TESTACCOUNT RESET</div><h3>Eén speler volledig resetten</h3><p className="muted">Reset alleen dit account naar 10.000 punten. Transacties, portefeuillehistorie en aanwezigheid worden verwijderd; login en spelersprofiel blijven bestaan.</p><select value={resetTargetUid} onChange={e=>setResetTargetUid(e.target.value)} aria-label="Kies account"><option value="">Selecteer een account…</option>{adminPlayers.map(p=><option key={p.uid} value={p.uid}>{p.displayName} · {p.email || p.uid.slice(0,8)}</option>)}</select><button className="buy-button danger-button" disabled={resetBusy || adminBusy || !resetTargetUid} onClick={()=>void resetSinglePlayer()}>{resetBusy ? 'Resetten…' : 'Reset geselecteerd account'}</button></div></div><div className="panel-subsection reset-panel"><div><div className="eyebrow">NIEUWE SPELRONDE</div><h3>Iedereen terug naar 10.000 punten</h3><p className="muted">Verwijdert alle posities en transacties, maar behoudt spelersaccounts en de historische Top 2000-edities.</p></div><button className="buy-button danger-button" disabled={resetBusy || adminBusy} onClick={()=>void resetAllPlayerPoints()}>{resetBusy ? 'Resetten…' : 'Reset alle spelerspunten'}</button></div><div className="admin-import panel-subsection"><div className="panel-heading"><div><div className="eyebrow"><FileSpreadsheet size={14}/> FASE 4 · NIEUWE TOP 2000</div><h3>Excel importeren</h3><p className="muted">Upload de nieuwe Top 2000 als .xls of .xlsx. De app koppelt nummers automatisch aan de vorige editie.</p></div></div><div className="import-controls"><input type="text" value={importName} onChange={e=>setImportName(e.target.value)} aria-label="Naam van nieuwe editie" placeholder="Naam editie"/><label className="import-file-button"><Upload size={15}/> Excel kiezen<input type="file" accept=".xls,.xlsx" onChange={e=>void handleImportFile(e.target.files?.[0])}/></label></div>{importFileName && <p className="import-file-name">Bestand: {importFileName}</p>}{importMessage && <div className="notice success import-notice">{importMessage}</div>}{importError && <div className="notice error import-notice">{importError}</div>}{importProgress && <div className="notice import-notice">{importProgress}</div>}{importedTracks.length>0 && <><div className="import-summary"><span><strong>{importedTracks.length.toLocaleString('nl-NL')}</strong> nummers</span><span><strong>{importedTracks.filter(t=>t.matchStatus==='exact').length}</strong> automatisch gekoppeld</span><span><strong>{importedTracks.filter(t=>t.matchRank===null).length}</strong> zonder match</span></div><p className="muted">Controleer hieronder de onzekere koppelingen. Kies het juiste nummer uit de vorige editie, of kies “Nieuw / geen match”. Exacte overeenkomsten zijn al gekoppeld.</p><div className="import-review-list">{importedTracks.filter(t=>t.matchStatus!=='exact').map(track=><div className="import-review-row" key={track.rank}><span className="track-rank">#{track.rank}</span><div><strong>{track.title}</strong><small>{track.artist}</small></div><select value={track.matchRank ?? ''} onChange={e=>updateImportMatch(track.rank,e.target.value)}><option value="">Nieuw / geen match</option>{marketTracks.map(old=>{const usedElsewhere=importedTracks.some(other=>other.rank!==track.rank && other.matchRank===old.rank);return <option key={old.rank} value={old.rank} disabled={usedElsewhere}>#{old.rank} · {old.title} – {old.artist}{usedElsewhere?' (al gekoppeld)':''}</option>})}</select></div>)}</div><button className="primary-button import-save" onClick={()=>void saveImportedEdition()} disabled={importBusy || !importName.trim()}>{importBusy ? 'Import opslaan…' : 'Controle opslaan als concepteditie'} <ArrowUpRight size={16}/></button></>}{savedEditionId && <button className="buy-button rollover-button" disabled={adminBusy} onClick={()=>void runAnnualRollover()}>Jaarovergang uitvoeren · herwaardeer portefeuilles</button>}</div><div className="panel-subsection edition-history"><div className="eyebrow">EDITIE-ARCHIEF</div><h3>Importgeschiedenis</h3><p className="muted">Hier zie je welke Excel-lijsten zijn opgeslagen. De status ACTIEF geeft aan welke editie de jaarovergang heeft afgerond.</p>{editionHistory.length ? editionHistory.map(ed=><div className="edition-history-row" key={ed.id}><span><strong>{ed.name}</strong><small>{ed.sourceFile || 'Bronbestand niet vastgelegd'} · {ed.trackCount.toLocaleString('nl-NL')} nummers</small></span><span className={`edition-status ${ed.status==='active'?'is-active':''}`}>{ed.status==='active'?'ACTIEF':ed.status==='ready-for-review'?'KLAAR VOOR REVIEW':ed.status.toUpperCase()}</span></div>) : <p className="muted">Nog geen Excel-imports opgeslagen in Firestore.</p>}</div><div className="panel-heading admin-player-heading"><div><div className="eyebrow">DEELNEMERSBEHEER</div><h3>Spelers ({adminPlayers.length})</h3></div></div><div className="admin-player-list">{adminPlayers.map(p=><div className="admin-player-row" key={p.uid}><div><strong>{p.displayName}</strong><small>{p.email}</small></div><span className={p.isBlocked ? 'status-blocked' : 'status-active'}>{p.isBlocked ? 'Geblokkeerd' : 'Actief'}</span><button className="sell-button" disabled={adminBusy} onClick={()=>void togglePlayerBlock(p)}>{p.isBlocked ? 'Deblokkeren' : 'Blokkeren'}</button></div>)}</div><div className="panel-heading admin-player-heading"><div><div className="eyebrow">TRANSACTIELOG</div><h3>Recente transacties</h3></div><span className="track-count">Laatste 30</span></div><div className="admin-transactions">{adminTransactions.length ? adminTransactions.map(t=>{const player=adminPlayers.find(p=>p.uid===t.playerId);return <div className="admin-transaction-row" key={t.id}><Artwork title={t.title} artist={t.artist}/><span className={t.type==='buy'?'transaction-buy':'transaction-sell'}>{t.type==='buy'?'KOOP':'VERKOOP'}</span><div><strong>{t.title}</strong><small>{t.artist} · #{t.rank} · {player?.displayName || 'Onbekende speler'}</small></div><strong>{money(t.amount)}</strong><small>{new Date(t.at).toLocaleString('nl-NL')}</small></div>}) : <p className="muted">Er zijn nog geen transacties geregistreerd.</p>}</div><p className="chart-disclaimer">Blokkeren voorkomt nieuwe transacties. Bestaande portfolio’s en gegevens blijven bewaard. Excel-import wordt eerst als concepteditie opgeslagen. Na controle kun je de jaarovergang uitvoeren; portefeuilles worden dan gearchiveerd en opnieuw gewaardeerd.</p></section> : <section className="market-panel panel" id="markt"><div className="market-title-row"><div><div className="eyebrow"><ShoppingCart size={14}/> DE TOP 2000-MARKT</div><h2>Koop je favorieten.</h2><p className="muted">Kies uit alle 2.000 nummers van de actieve Top 2000-editie. De prijs is gebaseerd op de oorspronkelijke notering.</p></div><div className="market-total"><strong>{holdingList.length}</strong><small>in je portfolio</small></div></div>
+      </> : activeTab === 'collection' ? <section className="panel collection-panel"><div className="panel-heading"><div><div className="eyebrow">JOUW MUZIEKCOLLECTIE</div><h2>Mijn platenkast</h2><p className="muted">Je volledige verzameling. Speel een nummer af of beheer je positie rechtstreeks vanuit deze lijst.</p></div><span className="track-count">{holdingList.length} platen</span></div><div className="collection-toolbar"><label className="search-box"><Search size={16}/><input value={collectionQuery} onChange={e=>setCollectionQuery(e.target.value)} placeholder="Zoek in je platenkast…" aria-label="Zoek in je platenkast"/></label><span className="muted">{holdingList.filter(h=>`${h.title} ${h.artist}`.toLocaleLowerCase('nl-NL').includes(collectionQuery.toLocaleLowerCase('nl-NL'))).length} resultaten</span></div>{holdingList.length ? <div className="collection-grid">{holdingList.filter(h=>`${h.title} ${h.artist}`.toLocaleLowerCase('nl-NL').includes(collectionQuery.toLocaleLowerCase('nl-NL'))).map(h=><article className="collection-card" key={h.rank}><div className="collection-cover"><Artwork title={h.title} artist={h.artist}/><button className="collection-play" onClick={()=>void playTrackPreview({...h,price:h.price})} title={`Speel ${h.title} af`}><Play size={17} fill="currentColor"/></button></div><div className="collection-meta"><strong>{h.title}</strong><small>{h.artist}</small><small>Notering #{h.rank} · {money(h.price)}</small></div><div className="collection-actions"><button className="buy-button collection-play-text" onClick={()=>void playTrackPreview({...h,price:h.price})} disabled={previewLoadingRank===h.rank}>{previewLoadingRank===h.rank?'Laden…':'Afspelen'}</button><button className="sell-button" onClick={()=>setPendingSale(h)} disabled={!marketOpen || sellingRank!==null}>Verkoop</button></div></article>)}</div> : <div className="chart-empty">Je platenkast is nog leeg. Koop nummers via de markt om je collectie te vullen.</div>}{holdingList.length>0 && holdingList.filter(h=>`${h.title} ${h.artist}`.toLocaleLowerCase('nl-NL').includes(collectionQuery.toLocaleLowerCase('nl-NL'))).length===0 && <div className="chart-empty">Geen nummers gevonden voor “{collectionQuery}”.</div>}</section> : activeTab === 'players' ? <section className="panel players-panel"><div className="panel-heading"><div><div className="eyebrow">DE VRIENDENGROEP</div><h2>Deelnemers</h2><p className="muted">Bekijk wie er meedoet en open een portfolio.</p></div><div className="panel-heading-actions"><span className="track-count">{standings.length} spelers</span><button className="sell-button" onClick={()=>void refreshStandings()} disabled={playersLoading}>Ververs</button></div></div>{playersLoading ? <div className="chart-empty">Deelnemers laden…</div> : standings.length ? <div className="players-table">{standings.map((player,index) => { const playerHoldings = Object.values(player.portfolio.holdings ?? {}) as Holding[]; const playerInvested = playerHoldings.reduce((n,h)=>n+h.price,0); const wealth = player.portfolio.cash + playerInvested; return <button className="player-card-row" key={player.uid} onClick={() => setSelectedPlayer(player)}><span className="standing-place">{index+1}</span><span className="participant-avatar-tone" style={{'--player-tone':playerTone(player.uid)} as React.CSSProperties}><Avatar profile={{displayName:player.profile.displayName,email:null,photoData:player.profile.photoData}}/></span><span className="player-card-name"><strong>{player.profile.displayName}{player.uid === user.uid ? ' (jij)' : ''}</strong><small>{playerHoldings.length} posities · {money(player.portfolio.cash)} vrij</small>{liveListeners.find(x=>x.uid===player.uid) && <small className="participant-listening-track">Luistert naar: {liveListeners.find(x=>x.uid===player.uid)!.trackTitle} – {liveListeners.find(x=>x.uid===player.uid)!.artist}</small>}</span>{liveListeners.some(x=>x.uid===player.uid) && <span className="participant-listening-tag"><i/> Luistert</span>}<span className="player-card-value"><strong>{money(wealth)}</strong><small>Aankoopwaarde</small></span><ArrowUpRight size={17}/></button>})}</div> : <div className="chart-empty">Nog geen deelnemers gevonden. Deel de website met je groep.</div>}</section> : activeTab === 'history' ? <section className="panel players-panel"><div className="panel-heading"><div><div className="eyebrow">PERSOONLIJK TRANSACTIELOG</div><h2>Mijn transacties</h2><p className="muted">Je aankopen en verkopen, nieuwste bovenaan.</p></div><span className="track-count">{myTransactions.length} transacties</span></div><div className="admin-transactions">{myTransactions.length ? myTransactions.map(t=><div className="admin-transaction-row" key={t.id}><Artwork title={t.title} artist={t.artist}/><span className={t.type==='buy'?'transaction-buy':'transaction-sell'}>{t.type==='buy'?'KOOP':'VERKOOP'}</span><div><strong>{t.title}</strong><small>{t.artist} · #{t.rank}</small></div><strong>{money(t.amount)}</strong><small>{new Date(t.at).toLocaleString('nl-NL')}</small></div>) : <div className="chart-empty">Je hebt nog geen nummers gekocht of verkocht.</div>}</div></section> : activeTab === 'admin' && !isAdmin ? <section className="panel admin-panel admin-setup-panel"><div className="eyebrow"><ShieldCheck size={14}/> BEHEERDERSINSTELLING</div><h2>Beheer is nog niet geactiveerd.</h2><p className="muted">Je account heeft momenteel geen beheerrechten. Maak één keer een admin-document aan in Firebase. Daarna verschijnt het volledige dashboard hier.</p><div className="admin-uid-box"><span>Jouw Firebase gebruikers-ID (UID)</span><code>{user.uid}</code><button className="sell-button" onClick={() => { void navigator.clipboard?.writeText(user.uid); setNotice('UID gekopieerd.') }}>Kopieer UID</button></div><ol className="admin-setup-steps"><li>Open Firebase Console → Firestore Database → Data.</li><li>Maak een collectie <code>admins</code> (als die nog niet bestaat).</li><li>Maak een document met exact bovenstaande UID als document-ID.</li><li>Voeg veld <code>enabled</code> toe met type <code>boolean</code> en waarde <code>true</code>.</li><li>Ververs deze pagina. De beheerrechten worden automatisch opnieuw gecontroleerd bij opnieuw inloggen.</li></ol><p className="chart-disclaimer">Dit scherm is alleen een uitleg. Je kunt jezelf niet vanuit de app beheerder maken.</p></section> : activeTab === 'admin' && isAdmin ? <section className="panel admin-panel"><div className="panel-heading"><div><div className="eyebrow">SPELBEHEER</div><h2>Beheerdersdashboard</h2><p className="muted">Beheer de markt, editie en deelnemers.</p></div><span className="neutral-tag">ADMIN</span></div><div className="admin-settings"><div className="admin-setting-card"><div><strong>Marktstatus</strong><p className="muted">{marketOpen ? 'Deelnemers kunnen kopen en verkopen.' : 'Handel is tijdelijk geblokkeerd.'}</p></div><button className={marketOpen ? 'buy-button danger-button' : 'buy-button'} disabled={adminBusy} onClick={() => void saveGameSettings({marketOpen:!marketOpen})}>{marketOpen ? 'Markt sluiten' : 'Markt openen'}</button></div><div className="admin-setting-card"><div><strong>Actieve editie</strong><p className="muted">Naam van de Top 2000-lijst die momenteel wordt gebruikt.</p></div><div className="admin-edition"><input value={activeEdition} onChange={e=>setActiveEdition(e.target.value)} aria-label="Actieve editie"/><button className="buy-button" disabled={adminBusy || !activeEdition.trim()} onClick={()=>void saveGameSettings({activeEdition:activeEdition.trim()})}>Opslaan</button></div></div></div>{activeEditionId && <div className="panel-subsection"><div><strong>Database-optimalisatie</strong><p className="muted">Zet de actieve Top 2000 om van 2.000 losse Firestore-documenten naar 20 compacte documenten. Dit is een eenmalige migratie.</p></div><button className="sell-button" disabled={adminBusy} onClick={()=>void migrateActiveEditionToChunks()}>Optimaliseer actieve editie</button></div>}<div className="panel-subsection reset-panel"><div><div className="eyebrow">NIEUWE SPELRONDE</div><h3>Iedereen terug naar 10.000 punten</h3><p className="muted">Verwijdert alle posities en transacties, maar behoudt spelersaccounts en de historische Top 2000-edities.</p></div><button className="buy-button danger-button" disabled={resetBusy || adminBusy} onClick={()=>void resetAllPlayerPoints()}>{resetBusy ? 'Resetten…' : 'Reset alle spelerspunten'}</button></div><div className="admin-import panel-subsection"><div className="panel-heading"><div><div className="eyebrow"><FileSpreadsheet size={14}/> FASE 4 · NIEUWE TOP 2000</div><h3>Excel importeren</h3><p className="muted">Upload de nieuwe Top 2000 als .xls of .xlsx. De app koppelt nummers automatisch aan de vorige editie.</p></div></div><div className="import-controls"><input type="text" value={importName} onChange={e=>setImportName(e.target.value)} aria-label="Naam van nieuwe editie" placeholder="Naam editie"/><label className="import-file-button"><Upload size={15}/> Excel kiezen<input type="file" accept=".xls,.xlsx" onChange={e=>void handleImportFile(e.target.files?.[0])}/></label></div>{importFileName && <p className="import-file-name">Bestand: {importFileName}</p>}{importMessage && <div className="notice success import-notice">{importMessage}</div>}{importError && <div className="notice error import-notice">{importError}</div>}{importProgress && <div className="notice import-notice">{importProgress}</div>}{importedTracks.length>0 && <><div className="import-summary"><span><strong>{importedTracks.length.toLocaleString('nl-NL')}</strong> nummers</span><span><strong>{importedTracks.filter(t=>t.matchStatus==='exact').length}</strong> automatisch gekoppeld</span><span><strong>{importedTracks.filter(t=>t.matchRank===null).length}</strong> zonder match</span></div><p className="muted">Controleer hieronder de onzekere koppelingen. Kies het juiste nummer uit de vorige editie, of kies “Nieuw / geen match”. Exacte overeenkomsten zijn al gekoppeld.</p><div className="import-review-list">{importedTracks.filter(t=>t.matchStatus!=='exact').map(track=><div className="import-review-row" key={track.rank}><span className="track-rank">#{track.rank}</span><div><strong>{track.title}</strong><small>{track.artist}</small></div><select value={track.matchRank ?? ''} onChange={e=>updateImportMatch(track.rank,e.target.value)}><option value="">Nieuw / geen match</option>{marketTracks.map(old=>{const usedElsewhere=importedTracks.some(other=>other.rank!==track.rank && other.matchRank===old.rank);return <option key={old.rank} value={old.rank} disabled={usedElsewhere}>#{old.rank} · {old.title} – {old.artist}{usedElsewhere?' (al gekoppeld)':''}</option>})}</select></div>)}</div><button className="primary-button import-save" onClick={()=>void saveImportedEdition()} disabled={importBusy || !importName.trim()}>{importBusy ? 'Import opslaan…' : 'Controle opslaan als concepteditie'} <ArrowUpRight size={16}/></button></>}{savedEditionId && <button className="buy-button rollover-button" disabled={adminBusy} onClick={()=>void runAnnualRollover()}>Jaarovergang uitvoeren · herwaardeer portefeuilles</button>}</div><div className="panel-subsection edition-history"><div className="eyebrow">EDITIE-ARCHIEF</div><h3>Importgeschiedenis</h3><p className="muted">Hier zie je welke Excel-lijsten zijn opgeslagen. De status ACTIEF geeft aan welke editie de jaarovergang heeft afgerond.</p>{editionHistory.length ? editionHistory.map(ed=><div className="edition-history-row" key={ed.id}><span><strong>{ed.name}</strong><small>{ed.sourceFile || 'Bronbestand niet vastgelegd'} · {ed.trackCount.toLocaleString('nl-NL')} nummers</small></span><span className={`edition-status ${ed.status==='active'?'is-active':''}`}>{ed.status==='active'?'ACTIEF':ed.status==='ready-for-review'?'KLAAR VOOR REVIEW':ed.status.toUpperCase()}</span></div>) : <p className="muted">Nog geen Excel-imports opgeslagen in Firestore.</p>}</div><div className="panel-heading admin-player-heading"><div><div className="eyebrow">DEELNEMERSBEHEER</div><h3>Spelers ({adminPlayers.length})</h3></div></div><div className="admin-player-list">{adminPlayers.map(p=><div className="admin-player-row" key={p.uid}><div><strong>{p.displayName}</strong><small>{p.email}</small></div><span className={p.isBlocked ? 'status-blocked' : 'status-active'}>{p.isBlocked ? 'Geblokkeerd' : 'Actief'}</span><button className="sell-button" disabled={adminBusy} onClick={()=>void togglePlayerBlock(p)}>{p.isBlocked ? 'Deblokkeren' : 'Blokkeren'}</button><button className={p.isTestAccount ? 'buy-button danger-button' : 'buy-button'} disabled={adminBusy} onClick={()=>void togglePlayerTestFlag(p)}>{p.isTestAccount ? 'Testaccount verbergen' : 'Markeer als testaccount'}</button></div>)}</div><div className="panel-heading admin-player-heading"><div><div className="eyebrow">TRANSACTIELOG</div><h3>Recente transacties</h3></div><span className="track-count">Laatste 30</span></div><div className="admin-transactions">{adminTransactions.filter(t=>!adminPlayers.find(p=>p.uid===t.playerId)?.isTestAccount).length ? adminTransactions.filter(t=>!adminPlayers.find(p=>p.uid===t.playerId)?.isTestAccount).map(t=>{const player=adminPlayers.find(p=>p.uid===t.playerId);return <div className="admin-transaction-row" key={t.id}><Artwork title={t.title} artist={t.artist}/><span className={t.type==='buy'?'transaction-buy':'transaction-sell'}>{t.type==='buy'?'KOOP':'VERKOOP'}</span><div><strong>{t.title}</strong><small>{t.artist} · #{t.rank} · {player?.displayName || 'Onbekende speler'}</small></div><strong>{money(t.amount)}</strong><small>{new Date(t.at).toLocaleString('nl-NL')}</small></div>}) : <p className="muted">Er zijn nog geen transacties geregistreerd.</p>}</div><p className="chart-disclaimer">Blokkeren voorkomt nieuwe transacties. Bestaande portfolio’s en gegevens blijven bewaard. Excel-import wordt eerst als concepteditie opgeslagen. Na controle kun je de jaarovergang uitvoeren; portefeuilles worden dan gearchiveerd en opnieuw gewaardeerd.</p></section> : <section className="market-panel panel" id="markt"><div className="market-title-row"><div><div className="eyebrow"><ShoppingCart size={14}/> DE TOP 2000-MARKT</div><h2>Koop je favorieten.</h2><p className="muted">Kies uit alle 2.000 nummers van de actieve Top 2000-editie. De prijs is gebaseerd op de oorspronkelijke notering.</p></div><div className="market-total"><strong>{holdingList.length}</strong><small>in je portfolio</small></div></div>
         <div className="market-balance"><span>Beschikbaar saldo</span><strong>{money(cash)}</strong><span>{holdingList.length} nummers in bezit</span></div>
-        {!marketOpen && <div className="notice error market-message">De markt is gesloten. Je kunt momenteel geen nummers kopen of verkopen.</div>}<div className="market-toolbar"><div className="search-box"><Search size={17}/><input aria-label="Zoek in de Top 2000" value={query} onChange={e => setQuery(e.target.value)} placeholder="Zoek op nummer, titel, artiest of jaartal…"/><span>{filteredTracks.length.toLocaleString('nl-NL')} resultaten</span>{query && <button className="clear-search" onClick={() => setQuery('')} aria-label="Zoekopdracht wissen"><X size={15}/></button>}</div><div className="market-hint">Scroll door de lijst om alle nummers te bekijken</div></div>
+        {!marketOpen && <div className="notice error market-message">De markt is gesloten. Je kunt momenteel geen nummers kopen of verkopen.</div>}<div className="market-toolbar"><div className="search-box"><Search size={17}/><input aria-label="Zoek in de Top 2000" value={query} onChange={e => setQuery(e.target.value)} placeholder="Zoek op nummer, titel, artiest of jaartal…"/><span>{filteredTracks.length.toLocaleString('nl-NL')} resultaten</span>{query && <button className="clear-search" onClick={() => setQuery('')} aria-label="Zoekopdracht wissen"><X size={15}/></button>}</div><div className="market-hint">Scroll door de lijst om alle nummers te bekijken</div></div>{liveListeners.length>0 && <div className="market-live-strip"><span className="eyebrow">NU AAN HET LUISTEREN</span>{liveListeners.map(person=><span className="market-live-person" key={person.uid}><strong>{person.displayName}</strong> · {person.trackTitle} – {person.artist}</span>)}</div>}
         <div className="market-list-head"><span>NOTERING</span><span>NUMMER</span><span>PRIJS</span><span>ACTIE</span></div>
         <div className="market-list" key={query ? 'filtered' : 'all'}>{filteredTracks.length ? filteredTracks.map(track => {
           const owned = Boolean(holdings[String(track.rank)])
           const canAfford = cash >= track.price
-          return <div className={`market-row ${owned ? 'is-owned' : ''}`} key={track.rank}><span className="market-rank">{String(track.rank).padStart(4,'0')}</span><span className="market-track"><Artwork title={track.title} artist={track.artist}/><span className="market-track-text"><strong>{track.title}</strong><small>{track.artist}{track.year ? ` · ${track.year}` : ''}</small>{rankHistoryLabel(track.rankHistory, track.rank)}{standings.some(p=>Boolean(p.portfolio.holdings?.[String(track.rank)])) && <span className="track-owners" title="Spelers die dit nummer bezitten">{standings.filter(p=>Boolean(p.portfolio.holdings?.[String(track.rank)])).slice(0,5).map(p=><span className="owner-avatar" key={p.uid}><Avatar profile={{displayName:p.profile.displayName,email:null,photoData:p.profile.photoData}}/></span>)}<small>{standings.filter(p=>Boolean(p.portfolio.holdings?.[String(track.rank)])).length}× in bezit</small></span>}</span><button className="vinyl-play" title={`Speel ${track.title} af`} aria-label={`Speel ${track.title} af`} onClick={()=>void playTrackPreview(track)} disabled={previewLoadingRank===track.rank}><span className="vinyl-disc"><Play size={11} fill="currentColor"/></span></button></span><span className="market-price">{money(track.price)}</span><span className="market-action">{owned ? <span className="owned-tag"><Check size={13}/> In bezit</span> : <button className="buy-button" onClick={() => void handleBuy(track)} disabled={!marketOpen || !gameEnabled || !canAfford || buyingRank !== null}>{buyingRank === track.rank ? 'Kopen…' : canAfford ? 'Koop' : 'Te duur'}</button>}</span></div>
+          return <div className={`market-row ${owned ? 'is-owned' : ''}`} key={track.rank}><span className="market-rank">{String(track.rank).padStart(4,'0')}</span><span className="market-track"><Artwork title={track.title} artist={track.artist}/><span className="market-track-text"><strong>{track.title}</strong><small>{track.artist}{track.year ? ` · ${track.year}` : ''}</small>{rankHistoryLabel(track.rankHistory, track.rank)}{standings.some(p=>Boolean(p.portfolio.holdings?.[String(track.rank)])) && <AvatarStack people={standings.filter(p=>Boolean(p.portfolio.holdings?.[String(track.rank)])).map(p=>({uid:p.uid,displayName:p.profile.displayName,photoData:p.profile.photoData}))}/>}{liveListeners.filter(person=>person.rank===track.rank).length>0 && <span className="track-listening"><AvatarStack compact people={liveListeners.filter(person=>person.rank===track.rank).map(person=>({uid:person.uid,displayName:person.displayName,photoData:person.photoData}))}/><span><i/> Luistert</span></span>}</span><button className="vinyl-play" title={`Speel ${track.title} af`} aria-label={`Speel ${track.title} af`} onClick={()=>void playTrackPreview(track)} disabled={previewLoadingRank===track.rank}><span className="vinyl-disc"><Play size={11} fill="currentColor"/></span></button></span><span className="market-price">{money(track.price)}</span><span className="market-action">{owned ? <span className="owned-tag"><Check size={13}/> In bezit</span> : <button className="buy-button" onClick={() => void handleBuy(track)} disabled={!marketOpen || !canAfford || buyingRank !== null}>{buyingRank === track.rank ? 'Kopen…' : canAfford ? 'Koop' : 'Te duur'}</button>}</span></div>
         }) : <div className="no-results">Geen nummers gevonden. Probeer een andere zoekterm.</div>}</div>
         <div className="market-footer"><span>PRIJS = 2001 − NOTERING</span><span>Je kunt ieder nummer één keer per editie kopen.</span></div>
       </section>}
-      {(playingPreview || youtubeError) && <section className={`player-dock${playerMinimized ? ' is-minimized' : ''}`} aria-label="Muziekspeler"><div className="dock-video"><iframe key={playingPreview?.videoId || 'empty'} src={playingPreview ? `https://www.youtube-nocookie.com/embed/${playingPreview.videoId}?autoplay=1&playsinline=1&controls=1&rel=0` : undefined} title={playingPreview ? `${playingPreview.track.title} - ${playingPreview.track.artist}` : 'YouTube player'} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin"/></div><div className="dock-content"><div className="dock-kicker"><span>PLATENKAST RADIO</span><span className="dock-live">NU AAN HET DRAAIEN</span></div>{youtubeError ? <div className="player-error"><strong>Nummer niet gestart</strong><p>{youtubeError}</p></div> : playingPreview && <div className="dock-track"><Artwork title={playingPreview.track.title} artist={playingPreview.track.artist}/><span className="dock-track-meta"><strong>{playingPreview.track.title}</strong><small>{playingPreview.track.artist}</small><small className="player-source">{playingPreview.channelTitle}</small></span><span className="playing-indicator"><i/><i/><i/><i/></span></div>}{youtubeChoices.length>1 && <details className="player-alternatives"><summary>Ander resultaat kiezen ({youtubeChoices.length})</summary><div>{youtubeChoices.map(choice=><button key={choice.videoId} onClick={()=>selectYoutubeVideo(choice)} className={choice.videoId===playingPreview?.videoId?'selected':''}><strong>{choice.title}</strong><small>{choice.channelTitle}</small></button>)}</div></details>}<p className="dock-note">Bediening via de YouTube-speler</p></div><div className="dock-turntable" aria-hidden="true"><div className="turntable-platter"><div className="turntable-record">{playingPreview && <Artwork title={playingPreview.track.title} artist={playingPreview.track.artist}/>}<span className="record-center"/></div></div><div className="turntable-arm"><i/></div></div><img className="dock-watermark-logo" src="/top2000-logo.png" alt="Top 2000"/><div className="dock-actions">{playingPreview && (()=>{const owned=holdingList.find(h=>h.rank===playingPreview.track.rank);const marketTrack=marketTracks.find(t=>t.rank===playingPreview.track.rank);return owned ? <button className="sell-button dock-trade" onClick={()=>setPendingSale(owned)} disabled={!marketOpen || !gameEnabled || sellingRank!==null}>Verkoop</button> : <button className="buy-button dock-trade" onClick={()=>marketTrack ? void handleBuy(marketTrack) : setActiveTab('market')} disabled={!marketOpen || !gameEnabled || buyingRank!==null || !marketTrack}>{buyingRank===playingPreview.track.rank?'Kopen…':'Koop nummer'}</button>})()}<button className="icon-button dock-minimize" onClick={()=>setPlayerMinimized(v=>!v)} aria-label={playerMinimized?'Player uitklappen':'Player minimaliseren'} title={playerMinimized?'Uitklappen':'Minimaliseren'}>{playerMinimized?<ChevronUp size={17}/>:<ChevronDown size={17}/>}</button><button className="icon-button dock-close" onClick={()=>{setPlayingPreview(null);setYoutubeChoices([]);setYoutubeError('')}} aria-label="Speler sluiten"><X size={17}/></button></div></section>}
+      {(playingPreview || youtubeError) && <section className={`player-dock${playerMinimized ? ' is-minimized' : ''}`} aria-label="Muziekspeler"><div className="dock-video"><iframe ref={playerFrame} onLoad={() => { setIsPlaying(true); playerFrame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube-nocookie.com') }} key={playingPreview?.videoId || 'empty'} src={playingPreview ? `https://www.youtube-nocookie.com/embed/${playingPreview.videoId}?autoplay=1&playsinline=1&controls=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}` : undefined} title={playingPreview ? `${playingPreview.track.title} - ${playingPreview.track.artist}` : 'YouTube player'} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin"/></div><div className="dock-content"><div className="dock-kicker"><span>PLATENKAST RADIO</span><span className="dock-live">NU AAN HET DRAAIEN</span></div>{youtubeError ? <div className="player-error"><strong>Nummer niet gestart</strong><p>{youtubeError}</p></div> : playingPreview && <div className="dock-track"><Artwork title={playingPreview.track.title} artist={playingPreview.track.artist}/><span className="dock-track-meta"><strong>{playingPreview.track.title}</strong><small>{playingPreview.track.artist}</small><small className="player-source">{playingPreview.channelTitle}</small></span><span className="playing-indicator"><i/><i/><i/><i/></span></div>}{youtubeChoices.length>1 && <details className="player-alternatives"><summary>Ander resultaat kiezen ({youtubeChoices.length})</summary><div>{youtubeChoices.map(choice=><button key={choice.videoId} onClick={()=>selectYoutubeVideo(choice)} className={choice.videoId===playingPreview?.videoId?'selected':''}><strong>{choice.title}</strong><small>{choice.channelTitle}</small></button>)}</div></details>}<p className="dock-note">Bediening via de YouTube-speler</p></div><div className="dock-turntable" aria-hidden="true"><div className="turntable-platter"><div className="turntable-record">{playingPreview && <Artwork title={playingPreview.track.title} artist={playingPreview.track.artist}/>}<span className="record-center"/></div></div><div className="turntable-arm"><i/></div></div><img className="dock-watermark-logo" src="/top2000-logo.png" alt="Top 2000"/><div className="dock-actions">{playingPreview && (()=>{const owned=holdingList.find(h=>h.rank===playingPreview.track.rank);const marketTrack=marketTracks.find(t=>t.rank===playingPreview.track.rank);return owned ? <button className="sell-button dock-trade" onClick={()=>setPendingSale(owned)} disabled={!marketOpen || sellingRank!==null}>Verkoop</button> : <button className="buy-button dock-trade" onClick={()=>marketTrack ? void handleBuy(marketTrack) : setActiveTab('market')} disabled={!marketOpen || buyingRank!==null || !marketTrack}>{buyingRank===playingPreview.track.rank?'Kopen…':'Koop nummer'}</button>})()}{playingPreview && <button className="icon-button dock-playpause" onClick={togglePlayback} aria-label={isPlaying?'Pauzeren':'Afspelen'} title={isPlaying?'Pauzeren':'Afspelen'}>{isPlaying?<Pause size={17}/>:<Play size={17}/>}</button>}<button className="icon-button dock-minimize" onClick={()=>setPlayerMinimized(v=>!v)} aria-label={playerMinimized?'Player uitklappen':'Player minimaliseren'} title={playerMinimized?'Uitklappen':'Minimaliseren'}>{playerMinimized?<ChevronUp size={17}/>:<ChevronDown size={17}/>}</button><button className="icon-button dock-close" onClick={()=>{setPlayingPreview(null);setYoutubeChoices([]);setYoutubeError('')}} aria-label="Speler sluiten"><X size={17}/></button></div></section>}
       {accountOpen && <div className="modal-backdrop drawer-backdrop" role="presentation" onClick={()=>setAccountOpen(false)}><section className="player-modal account-modal panel" role="dialog" aria-modal="true" aria-label="Account beheren" onClick={e=>e.stopPropagation()}><button className="modal-close icon-button" onClick={()=>setAccountOpen(false)} aria-label="Sluiten"><X size={18}/></button><div className="eyebrow">PERSOONLIJKE INSTELLINGEN</div><h2>Account beheren.</h2><div className="account-edit-photo"><button className="avatar-button" onClick={()=>photoInput.current?.click()}><Avatar profile={profile}/><span className="camera-badge"><Camera size={12}/></span></button><span><strong>{profile?.displayName}</strong><small>{photoBusy?'Foto verwerken…':'Profielfoto wijzigen'}</small></span></div><input ref={photoInput} type="file" accept="image/*" className="visually-hidden" onChange={handlePhotoChange}/><div className="account-detail"><small>E-mailadres</small><strong>{user?.email || 'Niet beschikbaar'}</strong></div><div className="account-detail"><small>Spelersnaam</small><strong>{profile?.displayName}</strong></div><button className="primary-button" onClick={()=>{setAccountOpen(false);setShowPasswordSetup(true);setPassword('');setConfirmPassword('');setError('')}}>Wachtwoord wijzigen <ArrowUpRight size={16}/></button><p className="chart-disclaimer">Je account en portfolio blijven gekoppeld aan hetzelfde Firebase-account.</p></section></div>}
       {showPasswordSetup && <div className="modal-backdrop drawer-backdrop" role="presentation" onClick={()=>setShowPasswordSetup(false)}><section className="player-modal panel" role="dialog" aria-modal="true" aria-label="Wachtwoord instellen" onClick={e=>e.stopPropagation()}><button className="modal-close icon-button" onClick={()=>setShowPasswordSetup(false)} aria-label="Sluiten"><X size={18}/></button><div className="eyebrow">ACCOUNTBEVEILIGING</div><h2>Wachtwoord instellen.</h2><p className="muted">Dit koppelt een wachtwoord aan je huidige account. Je bestaande portfolio blijft gekoppeld aan hetzelfde account.</p><form className="login-form" onSubmit={handleAddPassword}><label htmlFor="new-password">Nieuw wachtwoord</label><input id="new-password" type="password" value={password} onChange={e=>setPassword(e.target.value)} minLength={6} autoComplete="new-password" required/><label htmlFor="confirm-new-password">Herhaal wachtwoord</label><input id="confirm-new-password" type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} minLength={6} autoComplete="new-password" required/><button className="primary-button" disabled={busy}>{busy?'Opslaan…':'Wachtwoord koppelen'}</button></form>{error && <div className="notice error">{error}</div>}</section></div>}
 
-      {pendingSale && <div className="modal-backdrop" role="presentation" onClick={()=>{if(sellingRank===null){setPendingSale(null);setMarketError('')}}}><section className="player-modal sale-modal panel" role="dialog" aria-modal="true" aria-label="Verkoop bevestigen" onClick={e=>e.stopPropagation()}><button className="modal-close icon-button" onClick={()=>{setPendingSale(null);setMarketError('')}} disabled={sellingRank!==null} aria-label="Sluiten"><X size={18}/></button><div className="eyebrow">PORTFOLIO · VERKOOP</div><h2>Nummer verkopen?</h2><p className="muted">Weet je zeker dat je dit nummer wilt verkopen?</p><div className="sale-confirm-track"><strong>{pendingSale.title}</strong><span>{pendingSale.artist}</span><small>Notering #{pendingSale.rank}</small></div><div className="sale-confirm-value"><span>Je ontvangt · 90% van aankoopprijs ({money(pendingSale.originalPurchasePrice ?? pendingSale.price)})</span><strong>{money(Math.floor((pendingSale.originalPurchasePrice ?? pendingSale.price) * 0.9))}</strong></div>{marketError && <div className="notice error import-notice">{marketError}</div>}<div className="sale-confirm-actions"><button className="sell-button" onClick={()=>{setPendingSale(null);setMarketError('')}} disabled={sellingRank!==null}>Annuleren</button><button className="buy-button danger-button" onClick={()=>void confirmSell()} disabled={sellingRank!==null || !marketOpen || !gameEnabled}>{sellingRank===pendingSale.rank?'Verkopen…':!gameEnabled?'Spel uit':marketOpen?'Bevestig verkoop':'Markt gesloten'}</button></div></section></div>}
+      {pendingSale && <div className="modal-backdrop" role="presentation" onClick={()=>{if(sellingRank===null){setPendingSale(null);setMarketError('')}}}><section className="player-modal sale-modal panel" role="dialog" aria-modal="true" aria-label="Verkoop bevestigen" onClick={e=>e.stopPropagation()}><button className="modal-close icon-button" onClick={()=>{setPendingSale(null);setMarketError('')}} disabled={sellingRank!==null} aria-label="Sluiten"><X size={18}/></button><div className="eyebrow">PORTFOLIO · VERKOOP</div><h2>Nummer verkopen?</h2><p className="muted">Weet je zeker dat je dit nummer wilt verkopen?</p><div className="sale-confirm-track"><strong>{pendingSale.title}</strong><span>{pendingSale.artist}</span><small>Notering #{pendingSale.rank}</small></div><div className="sale-confirm-value"><span>Je ontvangt</span><strong>{money(pendingSale.price)}</strong></div>{marketError && <div className="notice error import-notice">{marketError}</div>}<div className="sale-confirm-actions"><button className="sell-button" onClick={()=>{setPendingSale(null);setMarketError('')}} disabled={sellingRank!==null}>Annuleren</button><button className="buy-button danger-button" onClick={()=>void confirmSell()} disabled={sellingRank!==null || !marketOpen}>{sellingRank===pendingSale.rank?'Verkopen…':marketOpen?'Bevestig verkoop':'Markt gesloten'}</button></div></section></div>}
       {selectedPlayer && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedPlayer(null)}><section className="player-modal panel" role="dialog" aria-modal="true" aria-label={`Portfolio van ${selectedPlayer.profile.displayName}`} onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setSelectedPlayer(null)} aria-label="Sluiten"><X size={18}/></button><div className="player-modal-head"><Avatar profile={{displayName:selectedPlayer.profile.displayName,email:null,photoData:selectedPlayer.profile.photoData}}/><div><div className="eyebrow">PORTFOLIO VAN</div><h2>{selectedPlayer.profile.displayName}</h2></div></div><div className="stats-grid modal-stats"><div className="stat-card"><div className="stat-label">TOTAAL VERMOGEN</div><div className="stat-value">{money(selectedWealth)}</div></div><div className="stat-card"><div className="stat-label">VRIJ SALDO</div><div className="stat-value">{money(selectedPlayer.portfolio.cash)}</div></div><div className="stat-card"><div className="stat-label">POSITIES</div><div className="stat-value">{selectedHoldings.length}</div></div></div><h3>Bezit</h3>{selectedHoldings.length ? <div className="holdings-list modal-holdings">{selectedHoldings.map(h => <div className="track-row" key={h.rank}><span className="track-rank">{String(h.rank).padStart(4,'0')}</span><Artwork title={h.title} artist={h.artist}/><span className="track-name"><strong>{h.title}</strong><small>{h.artist}</small></span><span className="track-price">{money(h.price)}</span></div>)}</div> : <p className="muted">Deze speler heeft nog geen nummers gekocht.</p>}<p className="chart-disclaimer">Waarden zijn gebaseerd op aankoopprijzen. Rendement wordt zichtbaar na de jaarlijkse uitslag.</p></section></div>}
       <footer className="app-footer"><span>TOP<span className="brand-accent">2000</span> BELEGGINGSSPEL</span><a className="creator-credit" href="https://www.linkedin.com/in/roy-kienhuis-58a550224/" target="_blank" rel="noreferrer"><img src="/roy-2025.jpg" alt="Roy Kienhuis"/><span><small>GEMAAKT DOOR</small><strong>Roy Kienhuis</strong><small>Bekijk LinkedIn-profiel ↗</small></span></a></footer>
     </main>}
@@ -597,37 +682,63 @@ function Artwork({title,artist}:{title:string;artist:string}) {
   useEffect(()=>{
     const node=ref.current; if(!node) return
     let active=true
+    const norm=(v:string)=>v.toLocaleLowerCase('nl-NL').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,'and').replace(/[^a-z0-9]/g,'')
+    const titleKey=norm(title), artistKey=norm(artist)
+    const legacyKey=`top2000-art-${title}-${artist}`
+    const cacheKey=`top2000-art-v3-${title}-${artist}`
+    const matchScore=(candidateTitle:string,candidateArtist:string)=>{
+      const t=norm(candidateTitle), a=norm(candidateArtist)
+      if(!t||!a) return 0
+      const titleExact=t===titleKey, artistExact=a===artistKey
+      const titleNear=t.includes(titleKey)||titleKey.includes(t)
+      const artistNear=a.includes(artistKey)||artistKey.includes(a)
+      if(titleExact&&artistExact) return 100
+      if(titleNear&&artistNear) return 75+(titleExact?12:0)+(artistExact?13:0)
+      const titleTokens=titleKey.match(/[a-z0-9]{2,}/g)||[]
+      const artistTokens=artistKey.match(/[a-z0-9]{2,}/g)||[]
+      const titleCoverage=titleTokens.length?titleTokens.filter(x=>t.includes(x)).length/titleTokens.length:0
+      const artistCoverage=artistTokens.length?artistTokens.filter(x=>a.includes(x)).length/artistTokens.length:0
+      return Math.round(titleCoverage*35+artistCoverage*45)
+    }
     const load=async()=>{
-      const key=`top2000-art-v2-${title}-${artist}`
-      const cached=window.localStorage.getItem(key)
+      // Hergebruik eerst de bewezen iTunes-covers uit eerdere versies.
+      const old=window.localStorage.getItem(legacyKey)
+      if(old){if(active){setUrl(old);window.localStorage.setItem(cacheKey,old)}return}
+      const cached=window.localStorage.getItem(cacheKey)
       if(cached!==null){if(active)setUrl(cached);return}
-      const norm=(v:string)=>v.toLocaleLowerCase('nl-NL').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'')
-      const titleKey=norm(title), artistKey=norm(artist)
       let art=''
       try {
-        const response=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(`${title} ${artist}`)}&entity=song&limit=8`)
-        const data=await response.json()
-        const hit=(data.results??[]).find((r:any)=>{const tn=norm(r.trackName||'');const an=norm(r.artistName||'');return tn && an && (tn.includes(titleKey)||titleKey.includes(tn)) && (an.includes(artistKey)||artistKey.includes(an))})
-        art=hit?.artworkUrl100?.replace(/\d+x\d+bb/,'600x600bb')||''
-      } catch { /* probeer alternatieve catalogus */ }
+        const response=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(`${title} ${artist}`)}&entity=song&limit=18`)
+        if(response.ok){
+          const data=await response.json()
+          const ranked=(data.results??[]).map((r:any)=>({r,score:matchScore(r.trackName||'',r.artistName||'')})).sort((a:any,b:any)=>b.score-a.score)
+          const hit=ranked.find((x:any)=>x.score>=70)?.r
+          art=hit?.artworkUrl100?.replace(/\d+x\d+bb/,'600x600bb')||''
+        }
+      } catch { /* probeer Deezer */ }
       if(!art) {
         try {
-          const response=await fetch(`https://api.deezer.com/search/track?q=${encodeURIComponent(`track:"${title}" artist:"${artist}"`)}&limit=8`)
-          const data=await response.json()
-          const hit=(data.data??[]).find((r:any)=>{const tn=norm(r.title||'');const an=norm(r.artist?.name||'');return tn && an && (tn.includes(titleKey)||titleKey.includes(tn)) && (an.includes(artistKey)||artistKey.includes(an))})
-          art=hit?.album?.cover_xl||hit?.album?.cover_big||''
+          const response=await fetch(`https://api.deezer.com/search/track?q=${encodeURIComponent(`${title} ${artist}`)}&limit=18`)
+          if(response.ok){
+            const data=await response.json()
+            const ranked=(data.data??[]).map((r:any)=>({r,score:matchScore(r.title||'',r.artist?.name||'')})).sort((a:any,b:any)=>b.score-a.score)
+            const hit=ranked.find((x:any)=>x.score>=70)?.r
+            art=hit?.album?.cover_xl||hit?.album?.cover_big||hit?.album?.cover_medium||''
+          }
         } catch { /* geen hoes beschikbaar */ }
       }
       if(!art) {
         try {
-          const response=await fetch(`https://musicbrainz.org/ws/2/recording/?query=${encodeURIComponent(`recording:"${title}" AND artist:"${artist}"`)}&fmt=json&limit=5`,{headers:{Accept:'application/json'}})
-          const data=await response.json()
-          const recording=(data.recordings??[]).find((r:any)=>{const tn=norm(r.title||'');const ac=(r['artist-credit']??[]).map((a:any)=>norm(a.name||a.artist?.name||'')).join('');return tn && (tn.includes(titleKey)||titleKey.includes(tn)) && ac.includes(artistKey)})
-          const release=recording?.releases?.[0]?.id
-          if(release) { const cover=await fetch(`https://coverartarchive.org/release/${release}`); if(cover.ok){const coverData=await cover.json();art=coverData.images?.find((x:any)=>x.front)?.thumbnails?.large||coverData.images?.[0]?.thumbnails?.large||''} }
+          const response=await fetch(`https://musicbrainz.org/ws/2/recording/?query=${encodeURIComponent(`recording:"${title}" AND artist:"${artist}"`)}&fmt=json&limit=8`,{headers:{Accept:'application/json'}})
+          if(response.ok){
+            const data=await response.json()
+            const ranked=(data.recordings??[]).map((r:any)=>({r,score:matchScore(r.title||'',(r['artist-credit']??[]).map((a:any)=>a.name||a.artist?.name||'').join(' '))})).sort((a:any,b:any)=>b.score-a.score)
+            const release=ranked.find((x:any)=>x.score>=70)?.r?.releases?.[0]?.id
+            if(release){const cover=await fetch(`https://coverartarchive.org/release/${release}`);if(cover.ok){const coverData=await cover.json();art=coverData.images?.find((x:any)=>x.front)?.thumbnails?.large||coverData.images?.[0]?.thumbnails?.large||''}}
+          }
         } catch { /* optionele derde bron */ }
       }
-      window.localStorage.setItem(key,art)
+      window.localStorage.setItem(cacheKey,art)
       if(active)setUrl(art)
     }
     if('IntersectionObserver' in window){const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){void load();observer.disconnect()}},{rootMargin:'220px'});observer.observe(node);return()=>{active=false;observer.disconnect()}}
@@ -636,13 +747,40 @@ function Artwork({title,artist}:{title:string;artist:string}) {
   return <span className="track-artwork" ref={ref}>{url?<img src={url} alt={`${title} – ${artist}`} loading="lazy"/>:<span className="art-placeholder"><Music2 size={15}/><strong>{title}</strong><small>{artist}</small></span>}</span>
 }
 
+function playerTone(uid:string) { const tones=['#6f9d98','#8d79a8','#b18a62','#7189ad','#9b7882','#8b9b70']; let hash=0; for(let i=0;i<uid.length;i++) hash=(hash*31+uid.charCodeAt(i))|0; return tones[Math.abs(hash)%tones.length] }
+
+function AvatarStack({people,compact=false}:{people:Array<{uid:string;displayName:string;photoData?:string|null}>;compact?:boolean}) {
+  const [expanded,setExpanded]=useState(false)
+  const holdTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
+  const clearHold=()=>{if(holdTimer.current){clearTimeout(holdTimer.current);holdTimer.current=null}}
+  const visible=people.slice(0,3)
+  return <span className={`avatar-stack-wrap ${compact?'is-compact':''} ${expanded?'is-expanded':''}`} onPointerDown={e=>{if(e.pointerType==='touch'){clearHold();holdTimer.current=setTimeout(()=>setExpanded(true),360)}}} onPointerUp={()=>{clearHold();if(expanded)setExpanded(false)}} onPointerCancel={()=>{clearHold();setExpanded(false)}} onContextMenu={e=>e.preventDefault()} onPointerLeave={()=>{clearHold();setExpanded(false)}} aria-label={`${people.length} ${people.length===1?'koper':'kopers'}: ${people.map(p=>p.displayName).join(', ')}`}>
+    <span className="avatar-stack">{visible.map(person=><span className="owner-avatar" key={person.uid} style={{'--player-tone':playerTone(person.uid)} as React.CSSProperties}><Avatar profile={{displayName:person.displayName,email:null,photoData:person.photoData}}/></span>)}{people.length>3 && <span className="avatar-stack-more">+{people.length-3}</span>}</span>
+    <small className="avatar-stack-count">{people.length}× in bezit</small><span className="avatar-stack-names">{people.map(p=><span key={p.uid}>{p.displayName}</span>)}</span>
+  </span>
+}
+
 function Avatar({ profile }: { profile: PlayerProfile | null }) {
   if (profile?.photoData) return <img className="avatar avatar-image" src={profile.photoData} alt="Profielfoto" />
   return <span className="avatar">{(profile?.displayName ?? 'S').slice(0,1).toUpperCase()}</span>
 }
 
+function readJsonCache<T>(key: string, maxAgeMs: number): T | null {
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { savedAt:number; value:T }
+    if (!parsed || Date.now()-parsed.savedAt > maxAgeMs) return null
+    return parsed.value
+  } catch { return null }
+}
+function writeJsonCache<T>(key: string, value: T) {
+  try { window.localStorage.setItem(key, JSON.stringify({ savedAt:Date.now(), value })) } catch { /* opslag kan vol zijn; app blijft werken zonder cache */ }
+}
+
 function errorMessage(error: unknown) {
   const code = typeof error === 'object' && error && 'code' in error ? String((error as {code?:unknown}).code) : ''
+  if (code === 'permission-denied') return 'Firestore weigert deze actie. Publiceer de firestore.rules uit deze versie in Firebase Console → Firestore Database → Rules en controleer daarna of je met het juiste account bent ingelogd.'
   if (code === 'auth/email-already-in-use') return 'Dit e-mailadres heeft al een account. Log in of gebruik eerst de bestaande e-maillink; maak geen tweede account aan.'
   if (code === 'auth/requires-recent-login') return 'Om veiligheidsredenen moet je eerst opnieuw inloggen. Log uit en gebruik een verse inloglink; stel daarna je wachtwoord in.'
   if (code === 'auth/weak-password') return 'Dit wachtwoord is te eenvoudig. Gebruik minimaal 6 tekens.'
@@ -650,7 +788,7 @@ function errorMessage(error: unknown) {
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'E-mailadres of wachtwoord klopt niet. Probeer opnieuw of gebruik Wachtwoord vergeten.'
   if (code === 'auth/too-many-requests') return 'Firebase heeft tijdelijk te veel inlogpogingen gezien. Wacht even en probeer het later opnieuw.'
   if (error instanceof Error) {
-    if (error.message.includes('Missing or insufficient permissions')) return 'Geen toegang tot deze actie. Controleer je accountrechten en de Firestore-regels.'
+    if (error.message.includes('Missing or insufficient permissions')) return 'Firestore weigert deze actie. Publiceer de firestore.rules uit deze versie in Firebase Console → Firestore Database → Rules en controleer daarna of je met het juiste account bent ingelogd.'
     if (error.message.toLowerCase().includes('insufficient funds')) return 'Onvoldoende vrij saldo voor deze aankoop.'
     return error.message
   }
