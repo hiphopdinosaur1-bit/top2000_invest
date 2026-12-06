@@ -79,7 +79,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoData', 'updatedAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 24
-        && (!('photoData' in request.resource.data) || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000));
+        && (!('photoData' in request.resource.data) || request.resource.data.photoData == null || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000)));
       allow delete: if isAdmin();
     }
     match /players/{uid} {
