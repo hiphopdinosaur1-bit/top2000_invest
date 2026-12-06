@@ -12,6 +12,10 @@ service cloud.firestore {
       return !exists(/databases/$(database)/documents/settings/game)
         || get(/databases/$(database)/documents/settings/game).data.marketOpen == true;
     }
+    function gameEnabled() {
+      return !exists(/databases/$(database)/documents/settings/game)
+        || get(/databases/$(database)/documents/settings/game).data.gameEnabled != false;
+    }
     function playerActive() {
       return !exists(/databases/$(database)/documents/players/$(request.auth.uid))
         || get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('isBlocked', false) != true;
@@ -39,15 +43,17 @@ service cloud.firestore {
       let sale = request.resource.data.lastSale;
       let rankKey = sale.rankKey;
       let oldHolding = oldHoldings[rankKey];
+      let purchasePrice = oldHolding.get('originalPurchasePrice', oldHolding.price);
       return oldHoldings is map && newHoldings is map && sale is map
-        && sale.keys().hasOnly(['rankKey', 'rank', 'price', 'at'])
-        && sale.keys().hasAll(['rankKey', 'rank', 'price', 'at']) && sale.at is int
+        && sale.keys().hasOnly(['rankKey', 'rank', 'price', 'originalPrice', 'at'])
+        && sale.keys().hasAll(['rankKey', 'rank', 'price', 'originalPrice', 'at']) && sale.at is int
         && rankKey is string && sale.rank is int && sale.rank >= 1 && sale.rank <= 2000
-        && sale.price is int && sale.price >= 1 && rankKey == string(sale.rank)
+        && sale.price is int && sale.price >= 0 && sale.originalPrice is int && sale.originalPrice == purchasePrice && rankKey == string(sale.rank)
         && oldHoldings.size() == newHoldings.size() + 1
         && oldHoldings.keys().hasAll(newHoldings.keys()) && oldHoldings.keys().hasAny([rankKey])
         && !newHoldings.keys().hasAny([rankKey])
-        && oldHolding.rank == sale.rank && oldHolding.price == sale.price
+        && oldHolding.rank == sale.rank && purchasePrice == sale.originalPrice
+        && sale.price <= (purchasePrice * 9 / 10) && sale.price + 1 > (purchasePrice * 9 / 10)
         && request.resource.data.cash == resource.data.cash + sale.price;
     }
 
@@ -107,7 +113,7 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if isOwner(uid) && request.resource.data.keys().hasOnly(['cash', 'holdings', 'createdAt', 'updatedAt'])
         && request.resource.data.cash == 10000 && request.resource.data.holdings is map && request.resource.data.holdings.size() == 0;
-      allow update: if isAdmin() || (isOwner(uid) && playerActive() && marketOpen()
+      allow update: if isAdmin() || (isOwner(uid) && playerActive() && marketOpen() && gameEnabled()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cash', 'holdings', 'updatedAt', 'lastPurchase', 'lastSale'])
         && request.resource.data.diff(resource.data).affectedKeys().hasAll(['cash', 'holdings'])
         && ((request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastPurchase']) && validPortfolioPurchase())
@@ -116,13 +122,12 @@ service cloud.firestore {
     }
     match /portfolioHistory/{uid}/editions/{editionId} {
       allow read: if isOwner(uid) || isAdmin();
-      allow create, update: if isAdmin();
-      allow delete: if false;
+      allow create, update, delete: if isAdmin();
     }
     match /transactions/{transactionId} {
       allow read: if signedIn() && (resource.data.playerId == request.auth.uid || isAdmin());
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['playerId', 'type', 'rank', 'title', 'artist', 'amount', 'at'])
+        && request.resource.data.keys().hasOnly(['playerId', 'type', 'rank', 'title', 'artist', 'amount', 'originalPrice', 'payoutRate', 'at'])
         && request.resource.data.playerId == request.auth.uid
         && request.resource.data.rank is int && request.resource.data.rank >= 1 && request.resource.data.rank <= 2000
         && request.resource.data.amount is int && request.resource.data.at is int
@@ -133,6 +138,8 @@ service cloud.firestore {
           || (request.resource.data.type == 'sell'
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.rank == request.resource.data.rank
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.price == request.resource.data.amount
+          && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.originalPrice == request.resource.data.originalPrice
+          && request.resource.data.payoutRate == 0.9
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.at == request.resource.data.at));
       allow update, delete: if isAdmin();
     }

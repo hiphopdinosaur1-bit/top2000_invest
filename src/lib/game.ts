@@ -1,6 +1,6 @@
-import { collection, doc, runTransaction, serverTimestamp } from 'firebase/firestore'
+import { collection, doc, query, where, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { db } from './firebase'
-import type { Track, Portfolio } from '../types'
+import type { Track, Portfolio, Holding } from '../types'
 
 export const STARTING_CAPITAL = 10_000
 
@@ -20,6 +20,14 @@ export async function ensurePortfolio(uid: string) {
   })
 }
 
+async function assertGameAllowsTrade(transaction: import('firebase/firestore').Transaction) {
+  if (!db) throw new Error('Firebase is niet beschikbaar.')
+  const settings = await transaction.get(doc(db, 'settings', 'game'))
+  const data = settings.exists() ? settings.data() : {}
+  if (data.gameEnabled === false) throw new Error('De spelmodus staat momenteel uit.')
+  if (data.marketOpen === false) throw new Error('De markt is momenteel gesloten.')
+}
+
 export async function buyTrack(uid: string, track: Track) {
   if (!db) throw new Error('Firebase is niet beschikbaar.')
   if (!Number.isInteger(track.rank) || track.rank < 1 || track.rank > 2000 || track.price !== 2001 - track.rank) {
@@ -29,6 +37,7 @@ export async function buyTrack(uid: string, track: Track) {
   const ref = doc(db, 'portfolios', uid)
   const transactionRef = doc(collection(db, 'transactions'))
   await runTransaction(db, async (transaction) => {
+    await assertGameAllowsTrade(transaction)
     const snapshot = await transaction.get(ref)
     if (!snapshot.exists()) throw new Error('Je portfolio is nog niet aangemaakt. Vernieuw de pagina en probeer opnieuw.')
     const portfolio = snapshot.data() as Portfolio
@@ -46,6 +55,7 @@ export async function buyTrack(uid: string, track: Track) {
         artist: track.artist,
         year: track.year,
         price: track.price,
+        originalPurchasePrice: track.price,
         rankHistory: track.rankHistory ?? {},
         boughtAt: Date.now(),
       },
@@ -55,26 +65,38 @@ export async function buyTrack(uid: string, track: Track) {
   })
 }
 
-export async function sellTrack(uid: string, holding: import('../types').Holding) {
+export async function sellTrack(uid: string, holding: Holding) {
   if (!db) throw new Error('Firebase is niet beschikbaar.')
   const ref = doc(db, 'portfolios', uid)
   const transactionRef = doc(collection(db, 'transactions'))
   const key = String(holding.rank)
   await runTransaction(db, async (transaction) => {
+    await assertGameAllowsTrade(transaction)
     const snapshot = await transaction.get(ref)
     if (!snapshot.exists()) throw new Error('Je portfolio kon niet worden gevonden.')
     const portfolio = snapshot.data() as Portfolio
     const current = portfolio.holdings?.[key]
     if (!current) throw new Error('Dit nummer staat niet meer in je portfolio.')
-    const salePrice = current.price
+    let originalPrice = current.originalPurchasePrice
+    if (originalPrice == null) {
+      // Legacy holdings may predate originalPurchasePrice; recover it from the buy ledger.
+      const history = await transaction.get(query(collection(db, 'transactions'), where('playerId', '==', uid)))
+      const boughtAt = Number(current.boughtAt || Number.MAX_SAFE_INTEGER)
+      const matchingBuys = history.docs
+        .map(d => d.data())
+        .filter(t => t.type === 'buy' && t.title === current.title && t.artist === current.artist && Number(t.at) <= boughtAt)
+        .sort((a, b) => Number(b.at) - Number(a.at))
+      originalPrice = Number(matchingBuys[0]?.amount ?? current.price)
+    }
+    const salePrice = Math.floor(originalPrice * 0.9)
     const at = Date.now()
-    transaction.set(transactionRef, { playerId: uid, type: 'sell', rank: current.rank, title: current.title, artist: current.artist, amount: salePrice, at })
+    transaction.set(transactionRef, { playerId: uid, type: 'sell', rank: current.rank, title: current.title, artist: current.artist, amount: salePrice, originalPrice, payoutRate: 0.9, at })
     const nextHoldings = { ...(portfolio.holdings ?? {}) }
     delete nextHoldings[key]
     transaction.update(ref, {
       cash: portfolio.cash + salePrice,
       holdings: nextHoldings,
-      lastSale: { rankKey: key, rank: current.rank, price: salePrice, at },
+      lastSale: { rankKey: key, rank: current.rank, price: salePrice, originalPrice, at },
       updatedAt: serverTimestamp(),
     })
   })
