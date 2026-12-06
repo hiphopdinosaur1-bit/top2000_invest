@@ -531,3 +531,14 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 @media(max-width:700px){.live-presence-panel{padding:11px}.live-presence-list{grid-template-columns:1fr}.dock-playlist-items{max-height:115px}}
 .market-track .queue-track-button{width:26px;height:26px;flex:0 0 26px;margin-left:0}
 @media(max-width:600px){.market-track .queue-track-button{width:23px;height:23px;flex-basis:23px}}
+
+/* v18.2.1: compact live presence and transport controls */
+.live-presence-list{display:flex;align-items:center;flex-wrap:wrap;gap:12px 16px}
+.live-presence-person{display:inline-flex;flex:0 0 auto;align-items:center;gap:7px;min-width:0;padding:0;background:transparent;border-radius:0}
+.live-presence-person .avatar{width:28px;height:28px;flex:none}
+.live-presence-person strong{max-width:130px;font-size:10px;font-weight:600;color:#e8e5eb}
+.live-presence-person>i{width:6px;height:6px;flex:none;border-radius:50%;background:#75c99c;box-shadow:0 0 7px #75c99c}
+.live-presence-person>i.is-listening{background:#e5a0a5;box-shadow:0 0 7px #e5a0a5}
+.dock-actions .dock-skip{width:34px;height:34px}
+.dock-actions .dock-skip:disabled{opacity:.3;cursor:default}
+@media(max-width:700px){.live-presence-list{display:flex;grid-template-columns:none;gap:10px 13px}.live-presence-person{width:auto;min-width:0;padding:0}}
