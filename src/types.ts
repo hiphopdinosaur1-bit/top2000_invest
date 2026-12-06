@@ -27,5 +27,5 @@ export type Portfolio = {
   lastRevaluation?: { editionId: string; at: number; totalBefore: number; totalAfter: number }
 }
 
-export type PublicPlayer = { displayName: string; photoData?: string | null }
+export type PublicPlayer = { displayName: string; photoData?: string | null; isTestAccount?: boolean }
 export type PlayerStanding = { uid: string; profile: PublicPlayer; portfolio: Portfolio }

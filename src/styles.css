@@ -467,3 +467,6 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 .player-dock:not(.is-minimized) .dock-playpause{display:none}
 .player-dock.is-minimized .dock-playpause{width:30px;height:30px;flex:0 0 auto}
 @media(max-width:560px){.player-dock.is-minimized .dock-playpause{width:27px;height:27px}}
+
+/* v17.1: live luisteren op deelnemers- en marktscherm */
+.market-live-strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:#ffffff05}.market-live-person{font-size:11px;color:var(--muted)}.market-live-person strong{color:var(--text)}

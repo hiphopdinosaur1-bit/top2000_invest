@@ -69,8 +69,14 @@ service cloud.firestore {
     }
     match /publicProfiles/{uid} {
       allow read: if signedIn();
-      allow create, update: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['displayName', 'photoData', 'updatedAt'])
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'photoData', 'updatedAt', 'isTestAccount'])
+        && (!('isTestAccount' in request.resource.data) || request.resource.data.isTestAccount == false)
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 24
+        && (!('photoData' in request.resource.data) || request.resource.data.photoData == null || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000));
+      allow update: if isAdmin() || (isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoData', 'updatedAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 24
         && (!('photoData' in request.resource.data) || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000));
