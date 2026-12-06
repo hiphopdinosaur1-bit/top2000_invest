@@ -477,6 +477,7 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 .player-card-row .participant-avatar-tone .avatar{width:32px;height:32px}
 .participant-listening-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 7px;border-radius:20px;border:1px solid rgba(115,199,162,.2);background:rgba(115,199,162,.06);color:#91d4b5;font-size:9px;white-space:nowrap}
 .participant-listening-tag i,.track-listening>span:last-child i{width:5px;height:5px;border-radius:50%;background:#73c7a2;box-shadow:0 0 8px #73c7a2;display:inline-block}
+.participant-listening-track{display:block;color:#91d4b5!important;font-size:10px!important;line-height:1.35;margin-top:3px;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .avatar-stack-wrap{display:inline-flex;align-items:center;gap:8px;position:relative;margin-top:6px;max-width:100%;z-index:1;touch-action:pan-y;vertical-align:middle}
 .avatar-stack{display:inline-flex;align-items:center;min-height:23px;isolation:isolate}
 .avatar-stack .owner-avatar{margin-right:-8px;transition:transform .2s ease,margin .2s ease;transform-origin:center;border-color:#1a1921}
