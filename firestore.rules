@@ -94,6 +94,7 @@ service cloud.firestore {
     match /editions/{editionId} {
       allow read: if signedIn(); allow write: if isAdmin();
       match /tracks/{trackId} { allow read: if signedIn(); allow write: if isAdmin(); }
+      match /trackChunks/{chunkId} { allow read: if signedIn(); allow write: if isAdmin(); }
     }
     match /settings/{settingId} { allow read: if signedIn(); allow write: if isAdmin(); }
     match /portfolios/{uid} {
