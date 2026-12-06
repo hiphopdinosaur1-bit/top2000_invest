@@ -1,4 +1,4 @@
-import { collection, doc, query, where, runTransaction, serverTimestamp } from 'firebase/firestore'
+import { collection, doc, query, where, getDocs, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { db } from './firebase'
 import type { Track, Portfolio, Holding } from '../types'
 
@@ -66,11 +66,19 @@ export async function buyTrack(uid: string, track: Track) {
 }
 
 export async function sellTrack(uid: string, holding: Holding) {
-  if (!db) throw new Error('Firebase is niet beschikbaar.')
-  const ref = doc(db, 'portfolios', uid)
-  const transactionRef = doc(collection(db, 'transactions'))
+  const firestore = db
+  if (!firestore) throw new Error('Firebase is niet beschikbaar.')
+  const ref = doc(firestore, 'portfolios', uid)
+  const transactionRef = doc(collection(firestore, 'transactions'))
   const key = String(holding.rank)
-  await runTransaction(db, async (transaction) => {
+
+  // Legacy holdings do not always contain originalPurchasePrice. Fetch the player's
+  // immutable transaction ledger with getDocs (transaction.get only accepts document refs).
+  const legacyHistory = holding.originalPurchasePrice == null
+    ? await getDocs(query(collection(firestore, 'transactions'), where('playerId', '==', uid)))
+    : null
+
+  await runTransaction(firestore, async (transaction) => {
     await assertGameAllowsTrade(transaction)
     const snapshot = await transaction.get(ref)
     if (!snapshot.exists()) throw new Error('Je portfolio kon niet worden gevonden.')
@@ -80,11 +88,10 @@ export async function sellTrack(uid: string, holding: Holding) {
     let originalPrice = current.originalPurchasePrice
     if (originalPrice == null) {
       // Legacy holdings may predate originalPurchasePrice; recover it from the buy ledger.
-      const history = await transaction.get(query(collection(db, 'transactions'), where('playerId', '==', uid)))
       const boughtAt = Number(current.boughtAt || Number.MAX_SAFE_INTEGER)
-      const matchingBuys = history.docs
-        .map(d => d.data())
-        .filter(t => t.type === 'buy' && t.title === current.title && t.artist === current.artist && Number(t.at) <= boughtAt)
+      const matchingBuys = (legacyHistory?.docs ?? [])
+        .map((d) => d.data())
+        .filter((t) => t.type === 'buy' && t.title === current.title && t.artist === current.artist && Number(t.at) <= boughtAt)
         .sort((a, b) => Number(b.at) - Number(a.at))
       originalPrice = Number(matchingBuys[0]?.amount ?? current.price)
     }
