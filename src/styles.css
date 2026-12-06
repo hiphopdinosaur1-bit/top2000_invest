@@ -591,3 +591,11 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 
 .linkedin-clicks{list-style:none;margin:6px 0 0;padding:0;font-size:11px;color:#aaa5b1;max-width:520px}
 .linkedin-clicks li{display:flex;justify-content:space-between;gap:16px;padding:5px 0;border-bottom:1px solid var(--line)}
+/* v18.6: beheerdersdashboard in tabbladen + transacties per speler */
+.admin-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 14px}
+.admin-player-item{border-bottom:1px solid var(--line)}
+.admin-tx-list{padding:4px 0 12px 14px;max-height:360px;overflow-y:auto}
+.admin-tx-row{display:grid;grid-template-columns:62px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:11px}
+.admin-tx-row div strong,.admin-tx-row div small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-tx-row>small{color:var(--muted);white-space:nowrap}
+@media(max-width:650px){.admin-tx-row{grid-template-columns:54px minmax(0,1fr) auto}.admin-tx-row>small{grid-column:2 / -1}}
