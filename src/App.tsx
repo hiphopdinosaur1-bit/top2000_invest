@@ -436,22 +436,24 @@ export default function App() {
 
   async function runGenreIndexQueue() {
     if (!db || !isAdmin || genreWorkerBusyRef.current) return
+    // Capture the non-null Firestore instance so nested async callbacks retain its type.
+    const firestore = db
     genreWorkerBusyRef.current = true
     genrePauseRef.current = false
     setGenreWorkerRunning(true)
-    const jobRef = doc(db, 'genreIndexJobs', 'current')
+    const jobRef = doc(firestore, 'genreIndexJobs', 'current')
     const lockToken = `${user?.uid || 'admin'}-${Date.now()}-${Math.random().toString(36).slice(2,8)}`
     let acquired = false
     let lastRequestAt = 0
     const renewGenreIndexLock = async () => {
-      await runTransaction(db, async transaction => {
+      await runTransaction(firestore, async transaction => {
         const snap = await transaction.get(jobRef)
         if (!snap.exists() || snap.data().lockedToken !== lockToken) throw new Error('De indexering is in een ander venster hervat. Deze sessie is gestopt om dubbele aanvragen te voorkomen.')
         transaction.update(jobRef, { lockedUntil:Date.now()+120_000, updatedAt:Date.now() })
       })
     }
     try {
-      await runTransaction(db, async transaction => {
+      await runTransaction(firestore, async transaction => {
         const snap = await transaction.get(jobRef)
         if (!snap.exists()) throw new Error('Er staat geen genre-indexering klaar.')
         const data = snap.data()
@@ -478,12 +480,12 @@ export default function App() {
           values[entry.key] = entry
           byBucket.set(bucket, values)
         })
-        await runTransaction(db, async transaction => {
+        await runTransaction(firestore, async transaction => {
           const currentJob = await transaction.get(jobRef)
           if (!currentJob.exists() || currentJob.data().lockedToken !== lockToken) throw new Error('De indexering is in een ander venster hervat. Deze sessie is gestopt om dubbele aanvragen te voorkomen.')
           const bucketSnapshots = new Map<string, { ref: any; items: Record<string, TrackGenreEntry> }>()
           for (const bucket of byBucket.keys()) {
-            const bucketRef = doc(db, 'genreIndexBuckets', bucket)
+            const bucketRef = doc(firestore, 'genreIndexBuckets', bucket)
             const bucketSnap = await transaction.get(bucketRef)
             const currentItems = bucketSnap.exists() && bucketSnap.data().items && typeof bucketSnap.data().items === 'object'
               ? bucketSnap.data().items as Record<string, TrackGenreEntry>
@@ -582,7 +584,7 @@ export default function App() {
       setGenreAdminMessage(genrePauseRef.current ? `Indexering gepauzeerd na ${cursor.toLocaleString('nl-NL')} van ${queue.length.toLocaleString('nl-NL')} nummers. Je kunt later hervatten.` : `Indexering afgerond: ${cursor.toLocaleString('nl-NL')} nummers verwerkt${errors ? `, ${errors} fouten om opnieuw te proberen` : ''}.`)
     } catch (e) {
       setGenreAdminError(errorMessage(e))
-      if (acquired) await runTransaction(db, async transaction => {
+      if (acquired) await runTransaction(firestore, async transaction => {
         const snap = await transaction.get(jobRef)
         if (snap.exists() && snap.data().lockedToken === lockToken) transaction.update(jobRef, { status:'paused', lockedUntil:0, lockedToken:'', updatedAt:Date.now() })
       }).catch(()=>undefined)
