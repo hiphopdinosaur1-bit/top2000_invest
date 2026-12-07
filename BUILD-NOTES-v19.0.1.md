@@ -1,6 +1,6 @@
 # Top 2000 Beleggingsspel v19.0.1 – Genrebeheer en herstel
 
-Deze release bouwt voort op de werkende v18.8.1-basis en voegt beheerfuncties toe om de bestaande genre-index te controleren en te corrigeren. De bestaande MusicBrainz-indexering en spelerfunctionaliteit blijven behouden.
+Deze release is de patchrelease op v19.0.0 en voegt beheerfuncties toe om de bestaande genre-index te controleren en te corrigeren. De bestaande MusicBrainz-indexering en spelerfunctionaliteit blijven behouden.
 
 ## Wat is nieuw
 
@@ -50,7 +50,7 @@ Een tagcorrectie wordt direct toegepast op bestaande nummers met die tag, behalv
 3. Commit naar de branch die aan Vercel gekoppeld is.
 4. Controleer de Vercel-build en open daarna **Beheer → Genre-index** als beheerder.
 
-De projectversie is bijgewerkt naar `19.0.0`. In deze ontwikkelomgeving kon geen volledige `npm run build` worden uitgevoerd doordat de npm-package registry niet bereikbaar was. De TypeScript/TSX-bronbestanden zijn wel op syntaxniveau gecontroleerd. De volledige typecheck en Vite-build moeten door Vercel of lokaal na installatie van dependencies worden bevestigd.
+De projectversie is bijgewerkt naar `19.0.1`. In deze ontwikkelomgeving kon geen volledige `npm run build` worden uitgevoerd doordat de npm-package registry niet bereikbaar was. De TypeScript/TSX-bronbestanden zijn wel op syntaxniveau gecontroleerd. De volledige typecheck en Vite-build moesten destijds door Vercel of lokaal na installatie van dependencies worden bevestigd. De gebruiker heeft daarna bevestigd dat de v19.0.1-deployment zonder buildproblemen werkte.
 
 
 ## Patch v19.0.1 – Firestore-nullability buildfix

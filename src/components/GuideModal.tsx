@@ -1,0 +1,65 @@
+import { ArrowLeft, ArrowRight, CircleHelp, X } from 'lucide-react'
+
+type Props = {
+  step: number
+  preview?: boolean
+  onClose: () => void
+  onBack: () => void
+  onNext: () => void
+  onFinish: () => void
+}
+
+const pages = [
+  {
+    eyebrow: 'JAARGANG 1 · WELKOM',
+    title: 'Jouw smaak. Jouw portfolio.',
+    intro: 'Dit is de eerste jaargang van het vernieuwde Top 2000 Beleggingsspel. Je belegt met punten, niet met echt geld. De basis werkt; extra spelonderdelen worden in volgende releases toegevoegd.',
+    bullets: ['Begin met 10.000 punten.', 'Vergelijk je keuzes met de andere deelnemers.', 'Je kunt de website ook gewoon als muziekspeler gebruiken, zonder actief mee te beleggen.']
+  },
+  {
+    eyebrow: 'JE PORTFOLIO',
+    title: 'Kies maximaal 25 platen.',
+    intro: 'Je kunt maximaal 25 verschillende nummers tegelijk bezitten. Ieder nummer kan maar één keer in je portfolio staan.',
+    bullets: ['De aankoopprijs is 2.001 min de notering. Nummer #1 kost dus 2.000 punten; nummer #2.000 kost 1 punt.', 'Je kunt alleen kopen wanneer de markt open is en je voldoende saldo hebt.', 'De limiet van 25 geldt voor nieuwe aankopen. Bestaande oudere portfolio’s worden niet automatisch leeggemaakt.']
+  },
+  {
+    eyebrow: 'WAARDERING & VERKOOP',
+    title: 'De nieuwe lijst bepaalt de koers.',
+    intro: 'Na de jaarlijkse uitslag worden portefeuilles opnieuw gewaardeerd op basis van de nieuwe noteringen. Een lagere notering betekent een hogere puntenwaarde.',
+    bullets: ['Een nummer dat uit de Top 2000 verdwijnt, krijgt bij de jaarovergang geen actieve waarde meer.', 'Verkoop je een positie, dan ontvang je 90% van de oorspronkelijke aankoopprijs. Niet 90% van de actuele marktwaarde.', 'Je transacties blijven zichtbaar in je persoonlijke transactieoverzicht.']
+  },
+  {
+    eyebrow: 'HET HANDELSSEIZOEN',
+    title: 'Handelen heeft een seizoen.',
+    intro: 'De automatische kalender concentreert de handel rond de nieuwe Top 2000. De beheerder kan deze kalender tijdelijk overrulen.',
+    bullets: ['December en januari: actief handelsseizoen.', 'Februari: laatste handelsmaand.', 'Maart tot en met november: markt automatisch gesloten. Je kunt je portfolio blijven bekijken en muziek afspelen.', 'Er zijn op dit moment nog geen extra seizoensboetes, onderhoudskosten of hogere verkooppercentages actief. Die worden pas ingevoerd wanneer de spelregels daarvoor definitief zijn vastgesteld.']
+  },
+  {
+    eyebrow: 'PROGNOSE & WAT VOLGT',
+    title: 'Kijk verder dan de laatste notering.',
+    intro: 'De prognosetool vergelijkt de volledige historische ontwikkeling met de recente trend over vijf jaar. Het blijft een statistische indicatie, geen garantie voor de volgende lijst.',
+    bullets: ['Gebruik de prognose om nummers in je portfolio te vergelijken.', 'De vraagbank is in ontwikkeling: wekelijkse muziekvragen, chronologische vergelijkingen, Top 2000-kennis en audioherkenning.', 'Ideeën of opmerkingen? Mail naar roykienhuis@hotmail.com.']
+  }
+]
+
+export default function GuideModal({ step, preview = false, onClose, onBack, onNext, onFinish }: Props) {
+  const page = pages[Math.max(0, Math.min(pages.length - 1, step))]
+  const finalPage = step >= pages.length - 1
+  return <div className="modal-backdrop guide-backdrop" role="presentation" onClick={onClose}>
+    <section className="player-modal guide-modal panel guide-multi-modal" role="dialog" aria-modal="true" aria-label="Introductie van het spel" onClick={event => event.stopPropagation()}>
+      <button className="modal-close icon-button" onClick={onClose} aria-label="Sluiten"><X size={18}/></button>
+      <div className="eyebrow"><CircleHelp size={14}/> {page.eyebrow}</div>
+      <div className="guide-progress"><span style={{ width: `${((step + 1) / pages.length) * 100}%` }}/></div>
+      <div className="guide-page-count">{step + 1} / {pages.length}{preview ? ' · preview voor beheerder' : ''}</div>
+      <h2>{page.title}</h2>
+      <p className="muted guide-intro">{page.intro}</p>
+      <div className="guide-steps">{page.bullets.map((bullet, index) => <div key={`${step}-${index}`}><b>{String(index + 1).padStart(2, '0')}</b><span><strong>{bullet}</strong></span></div>)}</div>
+      <div className="guide-footer">
+        <button className="sell-button" onClick={onBack} disabled={step === 0}><ArrowLeft size={15}/> Vorige</button>
+        {finalPage
+          ? <button className="primary-button guide-start" onClick={onFinish}>{preview ? 'Preview sluiten' : 'Begrepen'} <ArrowRight size={16}/></button>
+          : <button className="primary-button guide-start" onClick={onNext}>Verder <ArrowRight size={16}/></button>}
+      </div>
+    </section>
+  </div>
+}

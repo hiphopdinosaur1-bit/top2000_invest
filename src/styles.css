@@ -690,3 +690,108 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 .genre-tag-actions{display:flex;align-items:center;gap:8px}
 @media(max-width:900px){.genre-stats-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.genre-admin-row{grid-template-columns:minmax(130px,1fr) minmax(180px,1.3fr)}.genre-admin-row-actions{grid-column:1/-1;justify-content:flex-start}.genre-tag-row{grid-template-columns:minmax(130px,1fr) minmax(170px,.8fr) auto}}
 @media(max-width:650px){.genre-review-toolbar,.genre-match-search{grid-template-columns:1fr}.genre-choice-groups{grid-template-columns:1fr}.genre-tag-row{grid-template-columns:1fr}.genre-tag-actions{justify-content:flex-start}.genre-match-candidate{align-items:flex-start;flex-direction:column}.genre-edit-footer{align-items:flex-start;flex-direction:column}.genre-admin-row{grid-template-columns:1fr}.genre-admin-row-actions{grid-column:auto}.genre-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* v19.1.0 — Jaargang 1: prognose, seizoenen en onboarding */
+.forecast-panel{display:grid;gap:18px}
+.forecast-disclaimer{display:grid;gap:5px;padding:13px 15px;border:1px solid rgba(226,182,104,.2);border-radius:10px;background:rgba(226,182,104,.045)}
+.forecast-disclaimer strong{font-size:11px;color:#e5c181}
+.forecast-disclaimer span{font-size:10px;line-height:1.55;color:#b8b0ba}
+.forecast-disclaimer small{font-size:9px;line-height:1.45;color:#918a96}
+.forecast-portfolio-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.forecast-summary-card,.forecast-detail-card{min-width:0;padding:14px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.025)}
+.forecast-summary-card small,.forecast-summary-card span,.forecast-detail-card small,.forecast-detail-card span{display:block;color:var(--muted);font-size:9px;line-height:1.5}
+.forecast-summary-card strong{display:block;margin:7px 0 3px;font:700 25px 'Space Grotesk';font-variant-numeric:tabular-nums;color:#f3edf3}
+.forecast-track-picker{position:relative;display:grid;gap:7px;padding:14px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.12)}
+.forecast-track-picker>label{display:flex;align-items:center;gap:7px;color:#c3bbc7;font-size:10px}
+.forecast-track-picker>input{height:40px;width:100%;border:1px solid #393641;border-radius:8px;background:#17161d;color:#eee9f0;padding:0 12px;font-size:11px}
+.forecast-suggestions{position:relative;z-index:5;display:grid;max-height:300px;overflow:auto;border:1px solid #45404b;border-radius:8px;background:#191720;box-shadow:0 15px 35px #0008}
+.forecast-suggestions button{display:grid;grid-template-columns:48px minmax(0,1fr);gap:2px 9px;align-items:center;padding:9px 11px;text-align:left;border:0;border-bottom:1px solid rgba(255,255,255,.06);background:transparent;color:inherit;cursor:pointer}
+.forecast-suggestions button:hover,.forecast-suggestions button:focus{background:rgba(227,24,32,.1)}
+.forecast-suggestions button>span{grid-row:span 2;color:#db777e;font-size:9px;font-weight:700}
+.forecast-suggestions button>strong{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.forecast-suggestions button>small{font-size:9px;color:#96909b}
+.forecast-selected{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:9px;color:#918a97}
+.forecast-selected strong{color:#ece5ed;font-size:10px}
+.forecast-selected small{color:#a49ca9}
+.forecast-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.forecast-detail-card .eyebrow{font-size:8px;line-height:1.4;min-height:22px}
+.forecast-detail-card>strong{display:block;margin:8px 0;font:700 27px 'Space Grotesk';font-variant-numeric:tabular-nums}
+.forecast-detail-card>span{color:#d9cbd5;font-size:10px}
+.forecast-detail-card>small{margin-top:5px}
+.forecast-chart-panel{display:grid;gap:10px;padding:15px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.11)}
+.forecast-chart-panel>div:first-child strong,.forecast-chart-panel>div:first-child small{display:block}
+.forecast-chart-panel>div:first-child strong{font-size:12px}
+.forecast-chart-panel>div:first-child small{font-size:9px;color:#99929e;margin-top:3px}
+.forecast-chart{height:300px;min-width:0}
+.forecast-holdings-table{display:grid;gap:10px}
+.forecast-holdings-table>.panel-heading{margin:0}
+.forecast-table-wrap{overflow:auto;border:1px solid var(--line);border-radius:9px}
+.forecast-table-wrap table{width:100%;min-width:620px;border-collapse:collapse;font-size:10px}
+.forecast-table-wrap th{padding:10px 11px;text-align:left;background:rgba(255,255,255,.035);color:#a69eaa;font-size:8px;text-transform:uppercase;letter-spacing:.7px;white-space:nowrap}
+.forecast-table-wrap td{padding:10px 11px;border-top:1px solid rgba(255,255,255,.055);font-variant-numeric:tabular-nums;white-space:nowrap}
+.forecast-table-wrap tbody tr{cursor:pointer}
+.forecast-table-wrap tbody tr:hover,.forecast-table-wrap tbody tr.selected{background:rgba(227,24,32,.07)}
+.forecast-table-wrap td:first-child{white-space:normal;min-width:180px}
+.forecast-table-wrap td:first-child strong,.forecast-table-wrap td:first-child small{display:block}
+.forecast-table-wrap td:first-child strong{font-size:10px}
+.forecast-table-wrap td:first-child small{font-size:9px;color:#99929e;margin-top:3px}
+.forecast-trend{display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border-radius:99px;background:rgba(255,255,255,.045);font-size:8px}
+.forecast-trend.positive{color:#8ed2b4;background:rgba(80,175,135,.1)}
+.forecast-trend.negative{color:#ee9298;background:rgba(227,24,32,.09)}
+.forecast-trend.neutral{color:#c3bac7}
+.badge-tracks .badge-criterion{display:block;margin:3px 0 7px;color:#e2dce4;font-size:10px;line-height:1.45;font-style:normal;white-space:normal}
+.badge-tracks .badge-track-count{display:block;margin:4px 0;color:#a49ba8;font-size:9px}
+.guide-multi-modal{max-width:620px}
+.guide-progress{height:5px;margin:12px 0 7px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.guide-progress span{display:block;height:100%;background:linear-gradient(90deg,#bd2730,#ff7479);transition:width .2s ease}
+.guide-page-count{color:#9e96a2;font-size:9px;text-align:right;font-variant-numeric:tabular-nums}
+.guide-intro{line-height:1.7}
+.guide-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.guide-footer .guide-start{width:auto;min-width:140px}
+.season-setting-card{border-color:rgba(226,182,104,.2)!important}
+.season-setting-card small{display:block;color:#d9bd81;font-size:9px;margin-top:7px}
+.guide-preview-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:16px}
+.guide-preview-card h3{margin:6px 0}
+.guide-preview-card p{max-width:680px;margin:5px 0}
+.guide-preview-card>.panel-subsection{grid-column:1/-1}
+@media(max-width:850px){.forecast-portfolio-summary,.forecast-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.forecast-detail-card:last-child{grid-column:1/-1}}
+@media(max-width:600px){.forecast-portfolio-summary,.forecast-detail-grid{grid-template-columns:1fr}.forecast-detail-card:last-child{grid-column:auto}.forecast-chart{height:245px}.guide-footer .guide-start{min-width:0}.guide-preview-card{grid-template-columns:1fr}.guide-preview-card>.buy-button{justify-self:start}}
+
+
+/* v19.1.0 — vinyl en Top 2000-logo duidelijker zichtbaar, bediening blijft bovenop */
+@media (min-width: 701px) {
+  .player-dock:not(.is-minimized) .dock-turntable {
+    position: absolute;
+    z-index: 0;
+    right: 12px;
+    top: 50%;
+    width: 205px;
+    height: 205px;
+    transform: translateY(-50%) rotate(-9deg);
+    opacity: .20;
+    pointer-events: none;
+  }
+  .player-dock:not(.is-minimized) .dock-watermark-logo {
+    position: absolute;
+    z-index: 1;
+    right: 18px;
+    bottom: 12px;
+    width: 116px;
+    height: 52px;
+    max-width: 150px;
+    opacity: .22;
+    object-fit: contain;
+    object-position: right bottom;
+    filter: drop-shadow(0 2px 6px rgba(0,0,0,.9));
+    pointer-events: none;
+  }
+  .player-dock:not(.is-minimized) .dock-video,
+  .player-dock:not(.is-minimized) .dock-content {
+    position: relative;
+    z-index: 2;
+  }
+  .player-dock:not(.is-minimized) .dock-actions {
+    position: relative;
+    z-index: 8;
+  }
+}

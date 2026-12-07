@@ -76,7 +76,7 @@ async function musicBrainzFetch(url: string): Promise<{ response: Response; payl
   const response = await fetch(url, {
     headers: {
       Accept: 'application/json',
-      'User-Agent': `Top2000Beleggingsspel/19.0.0 (https://${getDeploymentHost()})`
+      'User-Agent': `Top2000Beleggingsspel/19.1.0 (https://${getDeploymentHost()})`
     },
     signal: AbortSignal.timeout(8000)
   })

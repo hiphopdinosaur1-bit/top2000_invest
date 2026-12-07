@@ -9,8 +9,14 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true;
     }
     function marketOpen() {
-      return !exists(/databases/$(database)/documents/settings/game)
-        || get(/databases/$(database)/documents/settings/game).data.marketOpen == true;
+      let settingsPath = /databases/$(database)/documents/settings/game;
+      let settingsExists = exists(settingsPath);
+      let settingsData = settingsExists ? get(settingsPath).data : {};
+      // Explicit override wins. Legacy marketOpen:false remains a manual closure.
+      let legacyOverride = settingsData.get('marketOpen', true) == false ? 'closed' : 'auto';
+      let override = settingsData.get('seasonOverride', legacyOverride);
+      return override == 'open'
+        || (override == 'auto' && request.time.month() in [12, 1, 2]);
     }
     function gameEnabled() {
       // A missing gameEnabled field means enabled (same default as the app).
@@ -33,6 +39,7 @@ service cloud.firestore {
         && purchase.keys().hasAll(['rankKey', 'rank', 'price', 'at']) && purchase.at is int
         && rankKey is string && purchase.rank is int && purchase.rank >= 1 && purchase.rank <= 2000
         && rankKey == string(purchase.rank) && purchase.price == (2001 - purchase.rank)
+        && oldHoldings.size() < 25 && newHoldings.size() <= 25
         && newHoldings.size() == oldHoldings.size() + 1
         && newHoldings.keys().hasAll(oldHoldings.keys()) && !oldHoldings.keys().hasAny([rankKey])
         && holding.rank == purchase.rank && holding.price == purchase.price
@@ -72,7 +79,7 @@ service cloud.firestore {
         && request.resource.data.trackTitle is string
         && request.resource.data.artist is string
         && request.resource.data.rank is int && request.resource.data.rank >= 0 && request.resource.data.rank <= 2000
-        && request.resource.data.page in ['overview', 'market', 'collection', 'players', 'history', 'admin']
+        && request.resource.data.page in ['overview', 'market', 'collection', 'forecast', 'badges', 'players', 'history', 'admin']
         && request.resource.data.updatedAt is int
         && (!('photoData' in request.resource.data) || request.resource.data.photoData == null || request.resource.data.photoData is string);
       allow delete: if isOwner(uid) || isAdmin();

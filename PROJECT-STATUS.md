@@ -1,5 +1,16 @@
 # Projectstatus — Top 2000 Beleggingsspel
 
+## v19.1.0 — Jaargang 1 (7 december 2026)
+- Behoudt de genre-index, correctie-interface, herstelopties en read-only database-export uit v19.0.1.
+- Portfolio-limiet 25 posities, in app en Firestore-regels.
+- Automatische handelskalender met beheerderoverride.
+- Prognosepagina met volledige Top 2000-historie en afzonderlijke trend over vijf recente jaren.
+- Introductie bij eerste login van de release, heropenbaar via help/menu en met beheerderspreview.
+- Badgecriteria met waar beschikbare bijdragende nummers; player-watermark/logo hersteld op desktop.
+- Zie `BUILD-NOTES-v19.1.0.md` voor uitleg, beperkingen, validatie en publicatiestappen.
+- Volledige Vite-productiebuild moet nog door Vercel worden bevestigd; Firebase Rules moeten los van Vercel worden gepubliceerd.
+
+
 ## Versie 8
 - Officieel Top 2000-logo in de header.
 - Accentkleur omgezet naar rood passend bij het officiële logo.

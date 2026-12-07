@@ -1,8 +1,10 @@
 import { collection, doc, query, where, getDocs, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { db } from './firebase'
 import type { Track, Portfolio, Holding } from '../types'
+import { getSeasonStatus, type SeasonOverride } from './seasons'
 
 export const STARTING_CAPITAL = 10_000
+export const MAX_PORTFOLIO_SIZE = 25
 
 export async function ensurePortfolio(uid: string) {
   if (!db) throw new Error('Firebase is niet beschikbaar.')
@@ -25,7 +27,10 @@ async function assertGameAllowsTrade(transaction: import('firebase/firestore').T
   const settings = await transaction.get(doc(db, 'settings', 'game'))
   const data = settings.exists() ? settings.data() : {}
   if (data.gameEnabled === false) throw new Error('De spelmodus staat momenteel uit.')
-  if (data.marketOpen === false) throw new Error('De markt is momenteel gesloten.')
+  const override: SeasonOverride = data.seasonOverride === 'open' || data.seasonOverride === 'closed' || data.seasonOverride === 'auto'
+    ? data.seasonOverride
+    : data.marketOpen === false ? 'closed' : 'auto'
+  if (!getSeasonStatus(new Date(), override).marketOpen) throw new Error('De markt is gesloten volgens de seizoenskalender of de beheerdersinstelling.')
 }
 
 export async function buyTrack(uid: string, track: Track) {
@@ -43,6 +48,7 @@ export async function buyTrack(uid: string, track: Track) {
     const portfolio = snapshot.data() as Portfolio
     const key = String(track.rank)
     if (portfolio.holdings?.[key]) throw new Error('Je hebt dit nummer al in je portfolio.')
+    if (Object.keys(portfolio.holdings ?? {}).length >= MAX_PORTFOLIO_SIZE) throw new Error(`Je portfolio is vol. Je kunt maximaal ${MAX_PORTFOLIO_SIZE} nummers bezitten.`)
     if (portfolio.cash < track.price) throw new Error('Je hebt onvoldoende vrij saldo voor dit nummer.')
 
     const at = Date.now()

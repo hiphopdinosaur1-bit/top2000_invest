@@ -1,6 +1,6 @@
 # Top 2000 Beleggingsspel v19.0.0 – Genrebeheer en herstel
 
-Deze release bouwt voort op de werkende v18.8.1-basis en voegt beheerfuncties toe om de bestaande genre-index te controleren en te corrigeren. De bestaande MusicBrainz-indexering en spelerfunctionaliteit blijven behouden.
+Deze eerste genrebeheerrelease bouwde voort op de toenmalige v18.8.1-basis en voegt beheerfuncties toe om de bestaande genre-index te controleren en te corrigeren. De bestaande MusicBrainz-indexering en spelerfunctionaliteit blijven behouden.
 
 ## Wat is nieuw
 
