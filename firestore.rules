@@ -124,6 +124,8 @@ service cloud.firestore {
         && request.resource.data.count == resource.data.count + 1;
     }
     match /settings/{settingId} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /genreIndexBuckets/{bucketId} { allow read: if signedIn(); allow create, update, delete: if isAdmin(); }
+    match /genreIndexJobs/{jobId} { allow read: if isAdmin(); allow create, update, delete: if isAdmin(); }
     match /portfolios/{uid} {
       allow read: if signedIn();
       allow create: if isOwner(uid) && request.resource.data.keys().hasOnly(['cash', 'holdings', 'createdAt', 'updatedAt'])

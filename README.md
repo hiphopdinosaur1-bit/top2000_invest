@@ -2,21 +2,21 @@
 
 Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. De app wordt gehost op Vercel, de broncode staat op GitHub en Firebase verzorgt e-mail-link-authenticatie en Firestore.
 
-## Wat zit in deze versie?
+## Huidige basis en v18.8.0
 
-- Nieuwe React/Vite-projectbasis, geschikt voor Vercel.
-- Firebase initialisatie via Vite environment variables.
-- Wachtwoordloze e-mail-link login.
-- Lokale Firebase-sessie blijft op het apparaat actief; inloggen op een ander apparaat met hetzelfde e-mailadres haalt hetzelfde account op.
-- Spelersprofiel gekoppeld aan Firebase UID.
-- Firestore beveiligingsregels als startpunt; spelers kunnen hun eigen profiel lezen en beheren, maar kunnen niet zelf saldo's of portfolio's aanpassen.
-- De volledige Top 2000 2025-lijst als gecontroleerde JSON-dataset (2.000 tracks), met prijs `2001 - rank`.
-- Markt met alle 2.000 nummers, zoeken en kopen.
-- Portfolio en saldo per speler, met aankopen via Firestore-transacties.
-- Navigatie met aparte tabs voor Overzicht en Nummer kopen.
-- Overzicht van eigen saldo en posities.
+De huidige app bevat multiplayer, portfolio's, groepsranglijst, beheer, Excel-import en jaarlijkse herwaardering. De oorspronkelijke 2025-lijst is de ingebouwde startdataset.
 
-Nog niet inbegrepen: echte groepsranglijst, admin-upload en jaarlijkse herwaardering.
+**Nieuw in v18.8.0 – permanente genre-index:**
+- MusicBrainz-integratie zonder betaalde API of API-sleutel.
+- Een centrale Firestore-index op genormaliseerde titel + artiest. Live-, album-, remaster-, radio-, remix- en vergelijkbare uitvoeringsaanduidingen worden bij herkenning genegeerd.
+- Bij jaarlijkse uploads worden bestaande genregegevens hergebruikt; alleen ontbrekende unieke nummers worden opgezocht.
+- MusicBrainz-opname zoeken en daarna tags/genres ophalen via de recording lookup. De serverless endpoint controleert de Firebase ID-token en het `admins/{uid}`-document; alleen actieve beheerders kunnen aanvragen doen.
+- Genres en herkomst zijn zichtbaar in de marktlijst. In Beheer → Genre-index zijn ook de ruwe tags en de gevonden opname zichtbaar.
+- Handmatige genrecorrecties worden blijvend opgeslagen en krijgen voorrang op automatische classificaties.
+- Genre-badges gebruiken dezelfde index. Een nummer telt per badge maximaal één keer.
+- De indexering is hervatbaar en respecteert de MusicBrainz-rate-limit.
+
+De bestaande genre-indeling blijft een terugvaloptie wanneer MusicBrainz geen bruikbare tags geeft. Als geen betrouwbare categorie beschikbaar is, toont de app `onbekend` in plaats van een genre te verzinnen.
 
 ## 1. Upload naar GitHub
 
@@ -65,7 +65,7 @@ Authentication → Sign-in method: **Email/Password** en de suboptie **Email lin
 
 Firebase Console → Firestore Database → Rules. Vervang de regels door de inhoud van `firestore.rules` en klik op Publish.
 
-De regels gebruiken een Firebase custom claim `admin` voor beheerders. Er is bewust nog geen beheerder automatisch aangewezen vanuit de browser. Dat doen we veilig in een latere beheerderstap met een vertrouwde serveromgeving. Tot die tijd kunnen gebruikers geen admin-acties uitvoeren.
+Beheerrechten worden gecontroleerd via `admins/{uid}` met veld `enabled` (boolean) = `true`. De app kan dit document niet zelf aanmaken. Zie **Eerste beheerder instellen** verderop. De actuele regels bevatten ook toegang voor de permanente genre-index.
 
 ## 6. Firebase magic-link gedrag
 
@@ -78,6 +78,8 @@ Een speler voert e-mailadres in en krijgt een eenmalige link. Bij afronden op he
 - `portfolios/{uid}` — portfolio- en saldo-overzicht; de speler mag uitsluitend een gecontroleerde aankoop doen. De regels controleren saldoverlaging, rang, prijs en exact één nieuwe positie.
 - `transactions/{transactionId}` — transactielog; alleen server/admin mag schrijven.
 - `settings/{settingId}` — spelinstellingen en marktstatus.
+- `genreIndexBuckets/{bucketId}` — permanente genremetadata, verdeeld over 32 documenten.
+- `genreIndexJobs/current` — hervatbare wachtrij en voortgang van de eenmalige indexering (alleen leesbaar/schrijfbaar door beheerders).
 
 De tracklijst 2025 staat in `src/data/top2000-2025.json` als bronbestand voor milestone 2. De bestaande Excel en HTML-lijst zijn vergeleken; de 2.000 regels komen overeen.
 
@@ -153,3 +155,17 @@ De jaarovergang is een admin-actie en niet automatisch bij upload. De archieven 
 De app ondersteunt nu registratie en inloggen met e-mailadres + eigen wachtwoord. Bestaande e-maillinkgebruikers kunnen na inloggen via de knop **Wachtwoord instellen** een wachtwoord toevoegen aan hun bestaande Firebase-account. Dit behoudt hun Firebase UID en daarmee hun bestaande spelersprofiel, portfolio en transacties. Zie `AUTH-MIGRATION.md` voor de Firebase Console-instelling en de migratiestappen.
 
 De e-maillinkmethode blijft beschikbaar als tijdelijke terugvaloptie. Schakel deze niet uit zolang bestaande spelers hun wachtwoord nog niet hebben ingesteld.
+
+
+## v18.8.0 – eerste genre-indexering uitvoeren
+
+1. Upload de volledige inhoud van deze ZIP naar de bestaande GitHub-repository en commit naar `main`. Vercel deployt de nieuwe versie.
+2. Open Firebase Console → Firestore Database → Rules. Vervang de actieve regels door het meegeleverde `firestore.rules`-bestand en klik op **Publish**. Dit is noodzakelijk voor de nieuwe `genreIndexBuckets`- en `genreIndexJobs`-collecties.
+3. Meld je aan met het beheerdersaccount en open **Beheer → Genre-index**.
+4. Kies de actieve Top 2000-lijst en klik **Indexeer nieuwe nummers**.
+5. Laat het beheerscherm open. MusicBrainz staat gemiddeld maximaal één aanvraag per seconde toe. Een gevonden opname vereist een zoekaanvraag plus een aparte metadata-lookup; de eerste indexering kan daardoor geruime tijd duren. Je kunt pauzeren en later hervatten.
+6. Controleer in hetzelfde scherm de genres, bron-tags en MusicBrainz-match. Een regel met `Geen MusicBrainz-match` laat zien dat de getoonde fallback niet door MusicBrainz is bevestigd. Gebruik **Aanpassen** voor correcties; die worden opgeslagen en bij volgende jaarlijkse uploads behouden.
+
+Voor een volgende jaarlijkse Top 2000-upload kies je de nieuwe editie in het Genre-index-scherm. Bekende nummers worden hergebruikt; alleen nog niet geïndexeerde unieke combinaties van titel en artiest worden opnieuw opgezocht.
+
+**Extra configuratie is niet nodig:** geen Last.fm-account, geen betaalde API, geen MusicBrainz API-sleutel en geen nieuwe Vercel environment variables. De functie staat in `api/musicbrainz.ts` en wordt door Vercel als serverless API-route gedeployed.

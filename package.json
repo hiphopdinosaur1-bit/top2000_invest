@@ -1,7 +1,7 @@
 {
   "name": "top2000-beleggingsspel",
   "private": true,
-  "version": "0.1.0",
+  "version": "18.8.0",
   "type": "module",
   "scripts": {"dev": "vite", "build": "tsc -b && vite build", "preview": "vite preview"},
   "dependencies": {"firebase": "^11.10.0", "lucide-react": "^0.468.0", "react": "^19.0.0", "react-dom": "^19.0.0", "recharts": "^2.15.1", "xlsx": "^0.18.5"},
