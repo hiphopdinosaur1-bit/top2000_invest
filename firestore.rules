@@ -8,15 +8,31 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true;
     }
-    function marketOpen() {
+    function gameSettings() {
       let settingsPath = /databases/$(database)/documents/settings/game;
-      let settingsExists = exists(settingsPath);
-      let settingsData = settingsExists ? get(settingsPath).data : {};
-      // Explicit override wins. Legacy marketOpen:false remains a manual closure.
-      let legacyOverride = settingsData.get('marketOpen', true) == false ? 'closed' : 'auto';
-      let override = settingsData.get('seasonOverride', legacyOverride);
-      return override == 'open'
-        || (override == 'auto' && request.time.month() in [12, 1, 2]);
+      return exists(settingsPath) ? get(settingsPath).data : {};
+    }
+    function pricingSeason() {
+      let settings = gameSettings();
+      let override = settings.get('seasonPricingOverride', 'auto');
+      return override == 'active' ? 'active'
+        : override == 'final-month' ? 'final-month'
+        : override == 'off-season' ? 'off-season'
+        : request.time.month() in [12, 1] ? 'active'
+        : request.time.month() == 2 ? 'final-month'
+        : 'off-season';
+    }
+    function currentPurchasePercent() {
+      let settings = gameSettings();
+      let startupPhase = settings.get('startupPhaseEnabled', true);
+      let season = pricingSeason();
+      return startupPhase == true ? 100
+        : season == 'active' ? settings.get('purchasePercentActive', 100)
+        : season == 'final-month' ? settings.get('purchasePercentFinalMonth', 100)
+        : settings.get('purchasePercentOffSeason', 100);
+    }
+    function validPurchasePercent(value) {
+      return value is int && value >= 100 && value <= 500;
     }
     function gameEnabled() {
       // A missing gameEnabled field means enabled (same default as the app).
@@ -34,15 +50,22 @@ service cloud.firestore {
       let purchase = request.resource.data.lastPurchase;
       let rankKey = purchase.rankKey;
       let holding = newHoldings[rankKey];
+      let percent = currentPurchasePercent();
+      let expectedPrice = math.floor(((2001 - purchase.rank) * percent + 50) / 100);
       return oldHoldings is map && newHoldings is map && purchase is map
-        && purchase.keys().hasOnly(['rankKey', 'rank', 'price', 'at'])
-        && purchase.keys().hasAll(['rankKey', 'rank', 'price', 'at']) && purchase.at is int
+        && purchase.keys().hasOnly(['rankKey', 'rank', 'price', 'basePrice', 'purchasePercent', 'at'])
+        && purchase.keys().hasAll(['rankKey', 'rank', 'price', 'basePrice', 'purchasePercent', 'at']) && purchase.at is int
         && rankKey is string && purchase.rank is int && purchase.rank >= 1 && purchase.rank <= 2000
-        && rankKey == string(purchase.rank) && purchase.price == (2001 - purchase.rank)
+        && validPurchasePercent(percent) && purchase.purchasePercent is int && purchase.purchasePercent == percent
+        && rankKey == string(purchase.rank) && purchase.basePrice is int && purchase.basePrice == (2001 - purchase.rank)
+        && purchase.price is int && purchase.price == expectedPrice
         && oldHoldings.size() < 25 && newHoldings.size() <= 25
         && newHoldings.size() == oldHoldings.size() + 1
         && newHoldings.keys().hasAll(oldHoldings.keys()) && !oldHoldings.keys().hasAny([rankKey])
         && holding.rank == purchase.rank && holding.price == purchase.price
+        && holding.basePrice is int && holding.basePrice == purchase.basePrice
+        && holding.purchasePercent is int && holding.purchasePercent == percent
+        && holding.price is int && holding.originalPurchasePrice is int && holding.originalPurchasePrice == purchase.price
         && request.resource.data.cash == resource.data.cash - purchase.price
         && request.resource.data.cash >= 0;
     }
@@ -137,7 +160,7 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if isOwner(uid) && request.resource.data.keys().hasOnly(['cash', 'holdings', 'createdAt', 'updatedAt'])
         && request.resource.data.cash == 10000 && request.resource.data.holdings is map && request.resource.data.holdings.size() == 0;
-      allow update: if isAdmin() || (isOwner(uid) && playerActive() && marketOpen() && gameEnabled()
+      allow update: if isAdmin() || (isOwner(uid) && playerActive() && gameEnabled()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cash', 'holdings', 'updatedAt', 'lastPurchase', 'lastSale'])
         && request.resource.data.diff(resource.data).affectedKeys().hasAll(['cash', 'holdings'])
         && ((request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastPurchase']) && validPortfolioPurchase())

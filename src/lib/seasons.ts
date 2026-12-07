@@ -1,34 +1,62 @@
-export type SeasonOverride = 'auto' | 'open' | 'closed'
-export type SeasonPhase = 'active' | 'final-month' | 'off-season' | 'manual-open' | 'manual-closed'
+export type SeasonPricingOverride = 'auto' | 'active' | 'final-month' | 'off-season'
+export type SeasonPhase = 'active' | 'final-month' | 'off-season'
 
 export type SeasonStatus = {
   phase: SeasonPhase
   label: string
   description: string
-  marketOpen: boolean
   month: number
-  override: SeasonOverride
+  override: SeasonPricingOverride
+}
+
+export type PurchasePercentages = {
+  active: number
+  finalMonth: number
+  offSeason: number
+}
+
+export const DEFAULT_PURCHASE_PERCENTAGES: PurchasePercentages = {
+  active: 100,
+  finalMonth: 100,
+  offSeason: 100,
+}
+
+export function normalizePurchasePercent(value: unknown, fallback = 100): number {
+  const parsed = typeof value === 'number' ? value : Number(value)
+  return Number.isInteger(parsed) && parsed >= 100 && parsed <= 500 ? parsed : fallback
 }
 
 /**
- * Season calendar shared with Firestore rules. Use UTC month so the client and
- * request.time.month() make the same decision at month boundaries.
- * December + January are the active trading period; February is the final
- * trading month. March through November is the off-season.
+ * The market remains available throughout the year. The calendar only selects
+ * which purchase multiplier applies after the administrator ends the startup phase.
+ * UTC months intentionally match request.time.month() in Firestore Rules.
  */
-export function getSeasonStatus(date: Date = new Date(), override: SeasonOverride = 'auto'): SeasonStatus {
+export function getSeasonStatus(date: Date = new Date(), override: SeasonPricingOverride = 'auto'): SeasonStatus {
   const month = date.getUTCMonth() + 1
-  if (override === 'open') {
-    return { phase: 'manual-open', label: 'Handmatig geopend', description: 'De beheerder heeft de markt buiten de automatische kalender geopend.', marketOpen: true, month, override }
+  const phase: SeasonPhase = override !== 'auto'
+    ? override
+    : (month === 12 || month === 1) ? 'active' : month === 2 ? 'final-month' : 'off-season'
+
+  if (phase === 'active') {
+    return { phase, label: 'Actief seizoen', description: 'December en januari: actief seizoen. De markt blijft open.', month, override }
   }
-  if (override === 'closed') {
-    return { phase: 'manual-closed', label: 'Handmatig gesloten', description: 'De beheerder heeft de markt handmatig gesloten.', marketOpen: false, month, override }
+  if (phase === 'final-month') {
+    return { phase, label: 'Laatste handelsmaand', description: 'Februari: laatste handelsmaand. De markt blijft open.', month, override }
   }
-  if (month === 12 || month === 1) {
-    return { phase: 'active', label: 'Actief handelsseizoen', description: 'December en januari zijn de actieve handelsmaanden.', marketOpen: true, month, override }
-  }
-  if (month === 2) {
-    return { phase: 'final-month', label: 'Laatste handelsmaand', description: 'Februari is de laatste maand van het handelsseizoen. Vanaf maart gaat de markt automatisch dicht.', marketOpen: true, month, override }
-  }
-  return { phase: 'off-season', label: 'Buiten het handelsseizoen', description: 'Van maart tot en met november staat de markt automatisch dicht. Je kunt je collectie nog bekijken en muziek afspelen.', marketOpen: false, month, override }
+  return { phase, label: 'Buiten seizoen', description: 'Maart tot en met november: buiten het seizoen. De markt blijft open.', month, override }
+}
+
+export function getPurchasePercent(
+  startupPhaseEnabled: boolean,
+  phase: SeasonPhase,
+  percentages: PurchasePercentages,
+): number {
+  if (startupPhaseEnabled) return 100
+  if (phase === 'active') return normalizePurchasePercent(percentages.active)
+  if (phase === 'final-month') return normalizePurchasePercent(percentages.finalMonth)
+  return normalizePurchasePercent(percentages.offSeason)
+}
+
+export function calculatePurchasePrice(basePrice: number, percentage: number): number {
+  return Math.round(basePrice * normalizePurchasePercent(percentage) / 100)
 }

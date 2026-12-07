@@ -5,6 +5,7 @@ import type { Holding, Track } from '../types'
 import { forecastTrack, formatTrendDirection, getEditionYear, hasHistoricalMatch, trendColor } from '../lib/forecast'
 
 type Props = { holdings: Holding[]; tracks: Track[]; activeEdition: string }
+type ForecastChartPoint = { year: string; actual: number | undefined; allTime: number | undefined; recent: number | undefined }
 const number = (value: number | null) => value === null ? '—' : `#${Math.round(value).toLocaleString('nl-NL')}`
 
 export default function ForecastPanel({ holdings, tracks, activeEdition }: Props) {
@@ -24,12 +25,12 @@ export default function ForecastPanel({ holdings, tracks, activeEdition }: Props
     const latest = points[points.length - 1]
     const startYear = Math.max(points[0]?.year ?? selectedForecast.currentYear, selectedForecast.currentYear - 14)
     const visible = points.filter(point => point.year >= startYear)
-    const data = visible.map(point => ({ year: String(point.year), actual: point.rank, allTime: undefined as number | undefined, recent: undefined as number | undefined }))
+    const data: ForecastChartPoint[] = visible.map(point => ({ year: String(point.year), actual: point.rank, allTime: undefined, recent: undefined }))
     if (latest && data.length) {
       data[data.length - 1].allTime = latest.rank
       data[data.length - 1].recent = latest.rank
       if (selectedForecast.allTime.rank !== null || selectedForecast.recent.rank !== null) {
-        data.push({ year: String(selectedForecast.targetYear), actual: undefined as number | undefined, allTime: selectedForecast.allTime.rank ?? undefined, recent: selectedForecast.recent.rank ?? undefined })
+        data.push({ year: String(selectedForecast.targetYear), actual: undefined, allTime: selectedForecast.allTime.rank ?? undefined, recent: selectedForecast.recent.rank ?? undefined })
       }
     }
     return data

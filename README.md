@@ -2,19 +2,17 @@
 
 Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. De app wordt gehost op Vercel, de broncode staat op GitHub en Firebase verzorgt e-mail-link-authenticatie en Firestore.
 
-## Huidige basis en v19.1.0 – Jaargang 1
+## Huidige basis en v19.2.0 – doorlopende markt
 
-De nieuwste release bouwt voort op de door Vercel werkend gebouwde v19.0.1. Genrebeheer, handmatige correcties, indexeringsherstel en de database-export blijven behouden. Zie `BUILD-NOTES-v19.1.0.md` voor de volledige release- en deployhandleiding.
+De nieuwste release bouwt voort op v19.1.0 en behoudt genrebeheer, handmatige MusicBrainz-correcties, de prognosetool en de bestaande portfolio's. De markt blijft het hele jaar open zolang het spel actief is. Zie `BUILD-NOTES-v19.2.0.md` voor de volledige releasenotities en publicatiestappen.
 
-**Nieuw in v19.1.0 – Jaargang 1:**
-- Maximaal 25 gelijktijdige posities per portfolio. De limiet wordt zowel in de app als in Firestore afgedwongen; bestaande grotere portefeuilles worden niet automatisch aangepast.
-- Automatische handelskalender: december en januari actieve handel, februari laatste handelsmaand, maart tot en met november markt gesloten. Beheerders kunnen automatisch, handmatig open of handmatig gesloten kiezen.
-- Nieuwe prognosepagina met twee afzonderlijke modellen: volledige historische ontwikkeling en recente trend over vijf kalenderjaren. De prognose toont bandbreedtes, observaties, trend, historische piek en de herkomst/dekking van de data.
-- Historische Top 2000-bron geïntegreerd: 27 jaargangen van 1999 t/m 2025 en 4.925 historische nummerregels. Exacte titel-en-artiestmatch op de actieve lijst: 1.612 van 2.000 nummers; overige nummers gebruiken uitsluitend de beschikbare ranghistorie van de actieve editie.
-- Nieuwe introductie met vijf pagina’s, getoond bij de eerste login van deze release en permanent beschikbaar via de helpknop en het accountmenu. Beheerders kunnen alle stappen vooraf bekijken.
-- Badge-uitleg toont het criterium en, waar beschikbaar, de nummers die aan het behalen hebben bijgedragen.
-- De vinyl-watermark en het Top 2000-logo in de desktopspeler zijn zichtbaarder gemaakt; de bestaande afspeel- en bedieningsknoppen zijn behouden.
-- De vraagbank wordt aangekondigd als toekomstige uitbreiding, maar wekelijkse quizfunctionaliteit en extra seizoensboetes zijn nog niet geactiveerd.
+**Nieuw in v19.2.0:**
+- De TypeScript-buildfout in `ForecastPanel.tsx` is opgelost door de grafiekpunten expliciet te typen.
+- Beheer heeft een aparte hoofdschakelaar voor het spel en een afzonderlijke schakelaar voor de opstartfase.
+- Tijdens de opstartfase betaalt iedereen 100% van de basisprijs, zonder seizoentoeslag.
+- Na de opstartfase bepalen de kalenderperioden december–januari, februari en maart–november welk aankooppercentage geldt. De markt sluit in geen enkele periode.
+- De beheerder kan de actieve prijsperiode overrulen en de drie aankooppercentages afzonderlijk instellen. Alle percentages staan standaard op 100% totdat concrete toeslagen worden gekozen.
+- Aankoopprijs, toegepast percentage en oorspronkelijke betaalde prijs worden ook server-side door Firestore gecontroleerd. De 25-positieslimiet en de verkoopregel van 90% van de oorspronkelijke aankoopprijs blijven behouden.
 
 **Behouden uit v19.0.1 – genrebeheer en indexeringsherstel:**
 - Filter de actieve editie op aandacht nodig, ontbrekende indexrecords, onbekende genres, technische fouten, geen MusicBrainz-match, lage matchscore, bron en handmatige correcties.

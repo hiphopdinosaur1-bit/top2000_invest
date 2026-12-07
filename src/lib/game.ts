@@ -1,7 +1,14 @@
 import { collection, doc, query, where, getDocs, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { db } from './firebase'
 import type { Track, Portfolio, Holding } from '../types'
-import { getSeasonStatus, type SeasonOverride } from './seasons'
+import {
+  calculatePurchasePrice,
+  getPurchasePercent,
+  getSeasonStatus,
+  normalizePurchasePercent,
+  type PurchasePercentages,
+  type SeasonPricingOverride,
+} from './seasons'
 
 export const STARTING_CAPITAL = 10_000
 export const MAX_PORTFOLIO_SIZE = 25
@@ -22,15 +29,29 @@ export async function ensurePortfolio(uid: string) {
   })
 }
 
-async function assertGameAllowsTrade(transaction: import('firebase/firestore').Transaction) {
+function readPurchasePercentages(data: Record<string, unknown>): PurchasePercentages {
+  return {
+    active: normalizePurchasePercent(data.purchasePercentActive),
+    finalMonth: normalizePurchasePercent(data.purchasePercentFinalMonth),
+    offSeason: normalizePurchasePercent(data.purchasePercentOffSeason),
+  }
+}
+
+async function getTradeSettings(transaction: import('firebase/firestore').Transaction) {
   if (!db) throw new Error('Firebase is niet beschikbaar.')
-  const settings = await transaction.get(doc(db, 'settings', 'game'))
-  const data = settings.exists() ? settings.data() : {}
+  const settingsSnapshot = await transaction.get(doc(db, 'settings', 'game'))
+  const data = settingsSnapshot.exists() ? settingsSnapshot.data() : {}
   if (data.gameEnabled === false) throw new Error('De spelmodus staat momenteel uit.')
-  const override: SeasonOverride = data.seasonOverride === 'open' || data.seasonOverride === 'closed' || data.seasonOverride === 'auto'
-    ? data.seasonOverride
-    : data.marketOpen === false ? 'closed' : 'auto'
-  if (!getSeasonStatus(new Date(), override).marketOpen) throw new Error('De markt is gesloten volgens de seizoenskalender of de beheerdersinstelling.')
+
+  const override: SeasonPricingOverride = data.seasonPricingOverride === 'active'
+    || data.seasonPricingOverride === 'final-month'
+    || data.seasonPricingOverride === 'off-season'
+    ? data.seasonPricingOverride
+    : 'auto'
+  const season = getSeasonStatus(new Date(), override)
+  const startupPhaseEnabled = data.startupPhaseEnabled !== false
+  const purchasePercent = getPurchasePercent(startupPhaseEnabled, season.phase, readPurchasePercentages(data))
+  return { purchasePercent }
 }
 
 export async function buyTrack(uid: string, track: Track) {
@@ -42,30 +63,33 @@ export async function buyTrack(uid: string, track: Track) {
   const ref = doc(db, 'portfolios', uid)
   const transactionRef = doc(collection(db, 'transactions'))
   await runTransaction(db, async (transaction) => {
-    await assertGameAllowsTrade(transaction)
+    const { purchasePercent } = await getTradeSettings(transaction)
+    const purchasePrice = calculatePurchasePrice(track.price, purchasePercent)
     const snapshot = await transaction.get(ref)
     if (!snapshot.exists()) throw new Error('Je portfolio is nog niet aangemaakt. Vernieuw de pagina en probeer opnieuw.')
     const portfolio = snapshot.data() as Portfolio
     const key = String(track.rank)
     if (portfolio.holdings?.[key]) throw new Error('Je hebt dit nummer al in je portfolio.')
     if (Object.keys(portfolio.holdings ?? {}).length >= MAX_PORTFOLIO_SIZE) throw new Error(`Je portfolio is vol. Je kunt maximaal ${MAX_PORTFOLIO_SIZE} nummers bezitten.`)
-    if (portfolio.cash < track.price) throw new Error('Je hebt onvoldoende vrij saldo voor dit nummer.')
+    if (portfolio.cash < purchasePrice) throw new Error('Je hebt onvoldoende vrij saldo voor dit nummer.')
 
     const at = Date.now()
-    transaction.set(transactionRef, { playerId: uid, type: 'buy', rank: track.rank, title: track.title, artist: track.artist, amount: track.price, at })
+    transaction.set(transactionRef, { playerId: uid, type: 'buy', rank: track.rank, title: track.title, artist: track.artist, amount: purchasePrice, at })
     transaction.update(ref, {
-      cash: portfolio.cash - track.price,
+      cash: portfolio.cash - purchasePrice,
       [`holdings.${key}`]: {
         rank: track.rank,
         title: track.title,
         artist: track.artist,
         year: track.year,
-        price: track.price,
-        originalPurchasePrice: track.price,
+        price: purchasePrice,
+        originalPurchasePrice: purchasePrice,
+        purchasePercent,
+        basePrice: track.price,
         rankHistory: track.rankHistory ?? {},
         boughtAt: Date.now(),
       },
-      lastPurchase: { rankKey: key, rank: track.rank, price: track.price, at },
+      lastPurchase: { rankKey: key, rank: track.rank, price: purchasePrice, basePrice: track.price, purchasePercent, at },
       updatedAt: serverTimestamp(),
     })
   })
@@ -85,7 +109,7 @@ export async function sellTrack(uid: string, holding: Holding) {
     : null
 
   await runTransaction(firestore, async (transaction) => {
-    await assertGameAllowsTrade(transaction)
+    await getTradeSettings(transaction)
     const snapshot = await transaction.get(ref)
     if (!snapshot.exists()) throw new Error('Je portfolio kon niet worden gevonden.')
     const portfolio = snapshot.data() as Portfolio

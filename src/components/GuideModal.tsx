@@ -20,7 +20,7 @@ const pages = [
     eyebrow: 'JE PORTFOLIO',
     title: 'Kies maximaal 25 platen.',
     intro: 'Je kunt maximaal 25 verschillende nummers tegelijk bezitten. Ieder nummer kan maar één keer in je portfolio staan.',
-    bullets: ['De aankoopprijs is 2.001 min de notering. Nummer #1 kost dus 2.000 punten; nummer #2.000 kost 1 punt.', 'Je kunt alleen kopen wanneer de markt open is en je voldoende saldo hebt.', 'De limiet van 25 geldt voor nieuwe aankopen. Bestaande oudere portfolio’s worden niet automatisch leeggemaakt.']
+    bullets: ['De basisprijs is 2.001 min de notering. Nummer #1 kost dus 2.000 punten; nummer #2.000 kost 1 punt.', 'Tijdens de opstartfase betaalt iedereen 100% van de basisprijs. Daarna kan per seizoen een hoger aankooppercentage gelden.', 'De markt blijft het hele jaar open zolang het spel actief is. De limiet van 25 geldt voor nieuwe aankopen.']
   },
   {
     eyebrow: 'WAARDERING & VERKOOP',
@@ -30,9 +30,9 @@ const pages = [
   },
   {
     eyebrow: 'HET HANDELSSEIZOEN',
-    title: 'Handelen heeft een seizoen.',
-    intro: 'De automatische kalender concentreert de handel rond de nieuwe Top 2000. De beheerder kan deze kalender tijdelijk overrulen.',
-    bullets: ['December en januari: actief handelsseizoen.', 'Februari: laatste handelsmaand.', 'Maart tot en met november: markt automatisch gesloten. Je kunt je portfolio blijven bekijken en muziek afspelen.', 'Er zijn op dit moment nog geen extra seizoensboetes, onderhoudskosten of hogere verkooppercentages actief. Die worden pas ingevoerd wanneer de spelregels daarvoor definitief zijn vastgesteld.']
+    title: 'De prijs verandert met het seizoen.',
+    intro: 'De automatische kalender bepaalt na de opstartfase welk aankooppercentage geldt. De beheerder kan de prijsperiode overrulen en de percentages aanpassen.',
+    bullets: ['Opstartfase: alle aankopen kosten 100% van de basisprijs, zonder toeslag.', 'December en januari: actief seizoen. Februari: laatste handelsmaand.', 'Maart tot en met november: buiten seizoen. De markt blijft in alle drie de perioden open zolang het spel actief is.', 'De beheerder bepaalt de percentages. Verkopen blijft 90% van de oorspronkelijke aankoopprijs opleveren.']
   },
   {
     eyebrow: 'PROGNOSE & WAT VOLGT',

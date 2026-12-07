@@ -795,3 +795,13 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
     z-index: 8;
   }
 }
+
+/* v19.2.0 — full-year market with configurable seasonal purchase factors */
+.market-price small{display:block;margin-top:3px;color:#c5a975;font:600 8px 'Inter',sans-serif;letter-spacing:0}
+.season-percent-settings{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,1.35fr) auto;align-items:center}
+.season-percent-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.season-percent-grid label{display:grid;gap:6px;min-width:0;color:#a8a0ad;font-size:9px}
+.season-percent-grid input{width:100%;min-width:0;height:36px;padding:0 9px;border:1px solid #393641;border-radius:7px;background:#17161d;color:#f2edf3;font-size:11px}
+.season-percent-actions{display:flex;justify-content:flex-end}
+@media(max-width:900px){.season-percent-settings{grid-template-columns:1fr}.season-percent-actions{justify-content:flex-start}}
+@media(max-width:650px){.season-percent-grid{grid-template-columns:1fr}.season-percent-settings{padding:14px}}
