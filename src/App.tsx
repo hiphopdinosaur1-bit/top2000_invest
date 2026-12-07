@@ -12,12 +12,14 @@ import tracks2025 from './data/top2000-2025.json'
 import { genresForTrack } from './data/trackGenres'
 import type { Holding, PlayerProfile, Portfolio, Track, PublicPlayer, PlayerStanding } from './types'
 import { evaluateBadges } from './lib/badges'
-import { cleanManualGenres, genreBucketId, normalizeMusicBrainzTags, trackGenreIdentity, trackGenreKey, type GenreQueueTrack, type TrackGenreEntry } from './lib/genreIndex'
+import { CANONICAL_GENRE_GROUPS, CANONICAL_GENRES, canonicalizeGenreSelection, genreBucketId, mappedMusicBrainzTag, normalizeGenreText, normalizeMusicBrainzTags, trackGenreIdentity, trackGenreKey, type GenreQueueTrack, type TrackGenreEntry } from './lib/genreIndex'
 
 const tracks = tracks2025 as Track[]
 const money = (value: number) => `${Math.round(value).toLocaleString('nl-NL')} pt`
 type ImportedTrack = { rank:number; title:string; artist:string; year:number|null; previousRank:number|null; matchRank:number|null; rankHistory:Record<string,number|null>; matchStatus:'exact'|'ambiguous'|'unmatched'|'manual'|'new' }
 type GenreIndexJob = { status:'ready'|'running'|'paused'|'completed'|'completed-with-errors'; queue:GenreQueueTrack[]; total:number; cursor:number; processed:number; errors:number; editionId:string; updatedAt:number; lastTrack?:string }
+type GenreReviewFilter = 'needs-review'|'all'|'missing'|'unknown'|'errors'|'no-match'|'manual'|'musicbrainz'|'curated'|'low-score'
+type GenreMatchCandidate = { recordingId:string; title:string; artist:string; matchScore:number; firstReleaseDate:string }
 const normalize = (value:string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('nl-NL').replace(/&/g,'and').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ')
 
 export default function App() {
@@ -139,7 +141,21 @@ export default function App() {
   const [genreEditorTracks, setGenreEditorTracks] = useState<Track[]>(tracks)
   const [genreEditorLoading, setGenreEditorLoading] = useState(false)
   const [genreEditTrack, setGenreEditTrack] = useState<{key:string;title:string;artist:string}|null>(null)
-  const [genreEditInput, setGenreEditInput] = useState('')
+  const [genreEditSelectedGenres, setGenreEditSelectedGenres] = useState<string[]>([])
+  const [genreChoiceQuery, setGenreChoiceQuery] = useState('')
+  const [genreReviewFilter, setGenreReviewFilter] = useState<GenreReviewFilter>('needs-review')
+  const [genreAdminPage, setGenreAdminPage] = useState(0)
+  const [genreTagMappings, setGenreTagMappings] = useState<Record<string,string>>({})
+  const [genreTagMappingSelections, setGenreTagMappingSelections] = useState<Record<string,string>>({})
+  const [genreTagMappingBusy, setGenreTagMappingBusy] = useState(false)
+  const [genreTagQuery, setGenreTagQuery] = useState('')
+  const [genreTagPage, setGenreTagPage] = useState(0)
+  const [genreMatchTrack, setGenreMatchTrack] = useState<{key:string;title:string;artist:string}|null>(null)
+  const [genreMatchSearchTitle, setGenreMatchSearchTitle] = useState('')
+  const [genreMatchSearchArtist, setGenreMatchSearchArtist] = useState('')
+  const [genreMatchCandidates, setGenreMatchCandidates] = useState<GenreMatchCandidate[]>([])
+  const [genreMatchLoading, setGenreMatchLoading] = useState(false)
+  const [genreMatchError, setGenreMatchError] = useState('')
   const [genreAdminMessage, setGenreAdminMessage] = useState('')
   const [genreAdminError, setGenreAdminError] = useState('')
   const [genreAdminBusy, setGenreAdminBusy] = useState(false)
@@ -289,7 +305,13 @@ export default function App() {
     const jobUnsubscribe = isAdmin
       ? onSnapshot(doc(db, 'genreIndexJobs', 'current'), snapshot => setGenreIndexJob(snapshot.exists() ? snapshot.data() as GenreIndexJob : null), e => setGenreAdminError(errorMessage(e)))
       : undefined
-    return () => { indexUnsubscribe(); jobUnsubscribe?.() }
+    const mappingsUnsubscribe = onSnapshot(doc(db, 'settings', 'genreTagMappings'), snapshot => {
+      const mappings = snapshot.exists() && snapshot.data().mappings && typeof snapshot.data().mappings === 'object'
+        ? snapshot.data().mappings as Record<string,string>
+        : {}
+      setGenreTagMappings(mappings)
+    }, e => { if ((e as {code?:string}).code !== 'permission-denied') setGenreAdminError(errorMessage(e)) })
+    return () => { indexUnsubscribe(); jobUnsubscribe?.(); mappingsUnsubscribe() }
   }, [user?.uid, isAdmin])
 
 
@@ -365,7 +387,7 @@ export default function App() {
     const key = trackGenreKey(track)
     const entry = genreIndexEntries[key]
     const genres = genreListForTrack(track)
-    const source = entry?.manualGenres?.length ? 'Handmatig' : entry?.status === 'error' ? 'Fout bij ophalen' : entry?.status === 'no-match' ? (entry.source === 'curated' ? 'Geen MusicBrainz-match · bestaande indeling' : 'Geen MusicBrainz-match') : entry?.source === 'musicbrainz' ? 'MusicBrainz' : entry?.source === 'curated' ? 'Bestaande indeling' : entry ? 'Geen genre gevonden' : 'Nog niet geïndexeerd'
+    const source = entry?.manualGenres?.length ? 'Handmatig' : entry?.status === 'error' ? 'Fout bij ophalen' : entry?.matchRejected ? 'MusicBrainz-match handmatig afgekeurd' : entry?.status === 'no-match' ? (entry.source === 'curated' ? 'Geen MusicBrainz-match · bestaande indeling' : 'Geen MusicBrainz-match') : entry?.source === 'musicbrainz' ? 'MusicBrainz' : entry?.source === 'curated' ? 'Bestaande indeling' : entry ? 'Geen genre gevonden' : 'Nog niet geïndexeerd'
     return { key, genres, source, entry }
   }
 
@@ -392,6 +414,7 @@ export default function App() {
   }
 
   const selectedGenreEditionId = genreTargetEditionId === '__active__' || !genreTargetEditionId ? activeEditionId : genreTargetEditionId
+  const hasResumableGenreJob = Boolean(genreIndexJob && genreIndexJob.editionId === selectedGenreEditionId && ['ready','paused','running'].includes(genreIndexJob.status) && genreIndexJob.cursor < genreIndexJob.total)
   useEffect(() => {
     let cancelled = false
     setGenreEditorLoading(true)
@@ -404,6 +427,7 @@ export default function App() {
 
   async function prepareGenreIndexing(retryOnly = false) {
     if (!db || !isAdmin || genreAdminBusy || genreWorkerRunning) return
+    if (retryOnly && hasResumableGenreJob) { setGenreAdminError('Er staat nog een onvoltooide indexering klaar. Hervat die eerst; daarna kun je de fouten opnieuw proberen.'); return }
     setGenreAdminBusy(true); setGenreAdminError(''); setGenreAdminMessage('')
     try {
       const editionId = selectedGenreEditionId
@@ -416,11 +440,11 @@ export default function App() {
       })
       const queue = [...unique.values()].filter(item => {
         const entry = genreIndexEntries[item.key]
-        if (retryOnly) return entry?.status === 'error'
+        if (retryOnly) return !entry?.manualGenres?.length && !entry?.matchRejected && (entry?.status === 'error' || entry?.status === 'no-match')
         return !entry || (!entry.manualGenres?.length && entry.status !== 'indexed' && entry.status !== 'no-match')
       })
       if (!queue.length) {
-        setGenreAdminMessage(retryOnly ? 'Er zijn geen mislukte aanvragen om opnieuw te proberen.' : 'Deze lijst is al volledig geïndexeerd. Bestaande genregegevens zijn hergebruikt.')
+        setGenreAdminMessage(retryOnly ? 'Er zijn geen fouten of nummers zonder match om opnieuw te proberen.' : 'Deze lijst is al volledig geïndexeerd. Bestaande genregegevens zijn hergebruikt.')
         return
       }
       const job: GenreIndexJob = { status:'ready', queue, total:queue.length, cursor:0, processed:0, errors:0, editionId, updatedAt:Date.now() }
@@ -431,7 +455,7 @@ export default function App() {
         if (lockedUntil > Date.now()) throw new Error('Er draait al een genre-indexering in een ander venster. Wacht tot die klaar is of hervat later.')
         transaction.set(jobRef, { ...job, createdBy:user?.uid, createdAt:Date.now(), lockedUntil:0, lockedToken:'' })
       })
-      setGenreAdminMessage(`${queue.length.toLocaleString('nl-NL')} ${retryOnly ? 'mislukte aanvragen' : 'nieuwe of nog niet geïndexeerde nummers'} klaar. De indexering start nu.`)
+      setGenreAdminMessage(`${queue.length.toLocaleString('nl-NL')} ${retryOnly ? 'fouten en nummers zonder match' : 'nieuwe of nog niet geïndexeerde nummers'} klaar. De indexering start nu.`)
       void runGenreIndexQueue()
     } catch (e) { setGenreAdminError(errorMessage(e)) }
     finally { setGenreAdminBusy(false) }
@@ -513,7 +537,7 @@ export default function App() {
         if (genrePauseRef.current) break
         const item = queue[cursor]
         const existing = genreIndexEntries[item.key]
-        if (existing?.manualGenres?.length) {
+        if (existing?.manualGenres?.length || existing?.matchRejected) {
           cursor++
           continue
         }
@@ -561,7 +585,7 @@ export default function App() {
           payload = searchResult
         }
         const rawTags = Array.isArray(payload?.rawTags) ? payload.rawTags.map((tag:any)=>({name:String(tag.name || ''),count:Number(tag.count || 1)})) : []
-        const musicBrainzGenres = normalizeMusicBrainzTags(rawTags)
+        const musicBrainzGenres = normalizeMusicBrainzTags(rawTags, genreTagMappings)
         const chosenGenres = musicBrainzGenres.length ? musicBrainzGenres : fallback
         const entry: TrackGenreEntry = {
           key:item.key, identity:item.identity, title:item.title, artist:item.artist,
@@ -604,13 +628,13 @@ export default function App() {
 
   async function saveManualGenreOverride() {
     if (!db || !isAdmin || !genreEditTrack || genreAdminBusy || genreWorkerRunning) return
-    const manualGenres = cleanManualGenres(genreEditInput)
-    if (!manualGenres.length) { setGenreAdminError('Vul minimaal één genre in. Gebruik “onbekend” als je bewust geen genre wilt vastleggen.'); return }
+    const manualGenres = [...new Set(genreEditSelectedGenres)].filter(genre => CANONICAL_GENRES.includes(genre)).slice(0, 4)
+    if (!manualGenres.length) { setGenreAdminError('Selecteer minimaal één genre. Kies “onbekend” als je bewust geen passende categorie wilt vastleggen.'); return }
     setGenreAdminBusy(true); setGenreAdminError('')
     try {
       const { key, title, artist } = genreEditTrack
       const current = genreIndexEntries[key]
-      const fallback = genresForTrack({title,artist}).filter(g=>g !== 'onbekend')
+      const fallback = genresForTrack({title,artist}).map(g=>g.trim()).filter(g=>g && g.toLocaleLowerCase('nl-NL') !== 'onbekend')
       const entry: TrackGenreEntry = {
         key, identity:trackGenreIdentity({title,artist}), title, artist,
         genres:current?.genres?.length ? current.genres : fallback.length ? fallback : ['onbekend'],
@@ -618,11 +642,11 @@ export default function App() {
         status:current?.status || 'manual', ...(current?.musicbrainzId ? {musicbrainzId:current.musicbrainzId} : {}),
         ...(current?.musicbrainzTitle ? {musicbrainzTitle:current.musicbrainzTitle} : {}),
         ...(current?.musicbrainzArtist ? {musicbrainzArtist:current.musicbrainzArtist} : {}),
-        ...(current?.matchScore ? {matchScore:current.matchScore} : {}), updatedAt:Date.now()
+        ...(current?.matchScore !== undefined ? {matchScore:current.matchScore} : {}), ...(current?.matchRejected ? {matchRejected:true} : {}), updatedAt:Date.now()
       }
       await setDoc(doc(db, 'genreIndexBuckets', genreBucketId(key)), { items:{[key]:entry}, updatedAt:Date.now() }, { merge:true })
-      setGenreEditTrack(null); setGenreEditInput('')
-      setGenreAdminMessage(`Handmatige genre-indeling opgeslagen voor “${title}”. Deze correctie blijft behouden bij volgende Top 2000-uploads.`)
+      setGenreEditTrack(null); setGenreEditSelectedGenres([]); setGenreChoiceQuery('')
+      setGenreAdminMessage(`Handmatige genre-indeling opgeslagen voor “${title}”. Deze correctie blijft behouden bij volgende Top 2000-uploads en automatische indexering.`)
     } catch (e) { setGenreAdminError(errorMessage(e)) }
     finally { setGenreAdminBusy(false) }
   }
@@ -636,9 +660,143 @@ export default function App() {
     try {
       const next = { ...current, manualGenres:[], updatedAt:Date.now() }
       await setDoc(doc(db, 'genreIndexBuckets', genreBucketId(key)), { items:{[key]:next}, updatedAt:Date.now() }, { merge:true })
-      setGenreAdminMessage(`Handmatige correctie voor “${track.title}” verwijderd. De automatische indeling is weer actief.`)
+      setGenreAdminMessage(`Handmatige correctie voor “${track.title}” verwijderd. De automatische of bestaande indeling is weer actief.`)
     } catch (e) { setGenreAdminError(errorMessage(e)) }
     finally { setGenreAdminBusy(false) }
+  }
+
+  function openGenreMatchEditor(track: {title:string;artist:string}) {
+    const key = trackGenreKey(track)
+    setGenreMatchTrack({key,title:track.title,artist:track.artist})
+    setGenreMatchSearchTitle(track.title)
+    setGenreMatchSearchArtist(track.artist)
+    setGenreMatchCandidates([])
+    setGenreMatchError('')
+  }
+
+  async function searchGenreMatchCandidates() {
+    if (!user || !genreMatchTrack || genreMatchLoading) return
+    setGenreMatchLoading(true); setGenreMatchError(''); setGenreMatchCandidates([])
+    try {
+      const idToken = await user.getIdToken()
+      const url = `/api/musicbrainz?step=search&title=${encodeURIComponent(genreMatchSearchTitle)}&artist=${encodeURIComponent(genreMatchSearchArtist)}`
+      const response = await fetch(url, {headers:{Accept:'application/json',Authorization:`Bearer ${idToken}`,'x-user-id':user.uid}})
+      const body = await response.json().catch(()=>({}))
+      if (!response.ok) throw new Error(String(body.error || `MusicBrainz gaf HTTP ${response.status}.`))
+      const candidates = Array.isArray(body.candidates) ? body.candidates as GenreMatchCandidate[] : []
+      setGenreMatchCandidates(candidates)
+      if (!candidates.length) setGenreMatchError('Geen kandidaten gevonden. Probeer de zoekterm aan te passen of corrigeer de genres handmatig.')
+    } catch (e) { setGenreMatchError(errorMessage(e)) }
+    finally { setGenreMatchLoading(false) }
+  }
+
+  async function applyGenreMatchCandidate(candidate: GenreMatchCandidate) {
+    if (!db || !user || !genreMatchTrack || genreAdminBusy || genreWorkerRunning) return
+    setGenreAdminBusy(true); setGenreAdminError('')
+    try {
+      const idToken = await user.getIdToken()
+      const response = await fetch(`/api/musicbrainz?step=lookup&recordingId=${encodeURIComponent(candidate.recordingId)}`, {headers:{Accept:'application/json',Authorization:`Bearer ${idToken}`,'x-user-id':user.uid}})
+      const body = await response.json().catch(()=>({}))
+      if (!response.ok) throw new Error(String(body.error || `MusicBrainz gaf HTTP ${response.status}.`))
+      const current = genreIndexEntries[genreMatchTrack.key]
+      const rawTags = Array.isArray(body.rawTags) ? body.rawTags.map((tag:any)=>({name:String(tag.name || ''),count:Number(tag.count || 1)})) : []
+      const matchedGenres = normalizeMusicBrainzTags(rawTags, genreTagMappings)
+      const fallback = genresForTrack(genreMatchTrack).map(g=>g.trim()).filter(g=>g && g.toLocaleLowerCase('nl-NL') !== 'onbekend')
+      const entry: TrackGenreEntry = {
+        key:genreMatchTrack.key, identity:trackGenreIdentity(genreMatchTrack), title:genreMatchTrack.title, artist:genreMatchTrack.artist,
+        genres:matchedGenres.length ? matchedGenres : fallback.length ? fallback : ['onbekend'],
+        ...(current?.manualGenres?.length ? {manualGenres:current.manualGenres} : {}), rawTags,
+        source:matchedGenres.length ? 'musicbrainz' : fallback.length ? 'curated' : 'unknown', status:'indexed',
+        musicbrainzId:candidate.recordingId, musicbrainzTitle:String(body.matchedTitle || candidate.title),
+        musicbrainzArtist:String(body.matchedArtist || candidate.artist), matchScore:candidate.matchScore, matchRejected:false, updatedAt:Date.now()
+      }
+      await setDoc(doc(db,'genreIndexBuckets',genreBucketId(entry.key)),{items:{[entry.key]:entry},updatedAt:Date.now()},{merge:true})
+      setGenreAdminMessage(`MusicBrainz-match bijgewerkt voor “${entry.title}” naar “${entry.musicbrainzTitle}” – ${entry.musicbrainzArtist}.`)
+      setGenreMatchTrack(null); setGenreMatchCandidates([])
+    } catch (e) { setGenreAdminError(errorMessage(e)) }
+    finally { setGenreAdminBusy(false) }
+  }
+
+  async function rejectGenreMatch(track: {title:string;artist:string}) {
+    if (!db || !isAdmin || genreAdminBusy || genreWorkerRunning) return
+    const key = trackGenreKey(track)
+    const current = genreIndexEntries[key]
+    if (!current?.musicbrainzId) return
+    setGenreAdminBusy(true); setGenreAdminError('')
+    try {
+      const fallback = genresForTrack(track).map(g=>g.trim()).filter(g=>g && g.toLocaleLowerCase('nl-NL') !== 'onbekend')
+      const next: TrackGenreEntry = {
+        ...current, genres:fallback.length ? fallback : ['onbekend'], source:fallback.length ? 'curated' : 'unknown',
+        status:'no-match', musicbrainzId:'', musicbrainzTitle:'', musicbrainzArtist:'', matchScore:0, rawTags:[], matchRejected:true,
+        error:'MusicBrainz-match handmatig afgekeurd.', updatedAt:Date.now()
+      }
+      await setDoc(doc(db,'genreIndexBuckets',genreBucketId(key)),{items:{[key]:next},updatedAt:Date.now()},{merge:true})
+      setGenreAdminMessage(`MusicBrainz-match voor “${track.title}” afgekeurd. De bestaande indeling wordt gebruikt totdat je een betere match kiest.`)
+    } catch (e) { setGenreAdminError(errorMessage(e)) }
+    finally { setGenreAdminBusy(false) }
+  }
+
+  async function retrySingleGenreTrack(track: {title:string;artist:string}) {
+    if (!db || !isAdmin || genreAdminBusy || genreWorkerRunning) return
+    if (hasResumableGenreJob) { setGenreAdminError('Hervat eerst de bestaande indexering voordat je één nummer opnieuw probeert.'); return }
+    setGenreAdminBusy(true); setGenreAdminError(''); setGenreAdminMessage('')
+    try {
+      const key = trackGenreKey(track)
+      const queue: GenreQueueTrack[] = [{key,identity:trackGenreIdentity(track),title:track.title,artist:track.artist}]
+      const job: GenreIndexJob = {status:'ready',queue,total:1,cursor:0,processed:0,errors:0,editionId:selectedGenreEditionId,updatedAt:Date.now()}
+      const jobRef = doc(db,'genreIndexJobs','current')
+      await runTransaction(db,async transaction=>{
+        const existing=await transaction.get(jobRef)
+        const lockedUntil=Number(existing.exists()?existing.data().lockedUntil||0:0)
+        if(lockedUntil>Date.now()) throw new Error('Er draait al een genre-indexering in een ander venster.')
+        transaction.set(jobRef,{...job,createdBy:user?.uid,createdAt:Date.now(),lockedUntil:0,lockedToken:''})
+      })
+      setGenreAdminMessage(`Opnieuw indexeren gestart voor “${track.title}”.`)
+      void runGenreIndexQueue()
+    } catch(e) { setGenreAdminError(errorMessage(e)) }
+    finally { setGenreAdminBusy(false) }
+  }
+
+  async function saveGenreTagMapping(rawTag: string, selectedGenre: string | null) {
+    if (!db || !user || !isAdmin || genreTagMappingBusy || genreWorkerRunning) return
+    const key = normalizeGenreText(rawTag)
+    if (!key) return
+    if (selectedGenre !== null && selectedGenre !== '' && !CANONICAL_GENRES.includes(selectedGenre)) { setGenreAdminError('Kies een genre uit de vaste lijst.'); return }
+    setGenreTagMappingBusy(true); setGenreAdminError(''); setGenreAdminMessage('')
+    try {
+      const nextMappings = {...genreTagMappings}
+      if (selectedGenre === '') nextMappings[key] = '' // Explicitly ignore this raw MusicBrainz tag.
+      else if (selectedGenre) nextMappings[key] = selectedGenre
+      else delete nextMappings[key]
+      const updatesByBucket = new Map<string,Record<string,TrackGenreEntry>>()
+      let changed = 0
+      for (const entry of Object.values(genreIndexEntries)) {
+        if (!entry.rawTags?.length || entry.manualGenres?.length) continue
+        const mappedGenres = normalizeMusicBrainzTags(entry.rawTags,nextMappings)
+        const fallback = genresForTrack(entry).map(g=>g.trim()).filter(g=>g && g.toLocaleLowerCase('nl-NL') !== 'onbekend')
+        const nextGenres = mappedGenres.length ? mappedGenres : fallback.length ? fallback : ['onbekend']
+        const nextSource = mappedGenres.length ? 'musicbrainz' : fallback.length ? 'curated' : 'unknown'
+        if (JSON.stringify(entry.genres) === JSON.stringify(nextGenres) && entry.source === nextSource) continue
+        const nextEntry: TrackGenreEntry = {...entry,genres:nextGenres,source:nextSource,updatedAt:Date.now()}
+        const bucket = genreBucketId(entry.key)
+        const bucketUpdates = updatesByBucket.get(bucket) || {}
+        bucketUpdates[entry.key] = nextEntry
+        updatesByBucket.set(bucket,bucketUpdates)
+        changed++
+      }
+      const batch = writeBatch(db)
+      batch.set(doc(db,'settings','genreTagMappings'),{mappings:nextMappings,updatedAt:Date.now(),updatedBy:user.uid},{merge:true})
+      updatesByBucket.forEach((items,bucket)=>batch.set(doc(db,'genreIndexBuckets',bucket),{items,updatedAt:Date.now()},{merge:true}))
+      await batch.commit()
+      setGenreTagMappings(nextMappings)
+      setGenreTagMappingSelections(current => { const next = {...current}; delete next[key]; return next })
+      setGenreAdminMessage(selectedGenre === ''
+        ? `MusicBrainz-tag “${rawTag}” wordt voortaan genegeerd. ${changed} bestaande nummers zijn opnieuw ingedeeld; toekomstige indexeringen slaan deze tag over.`
+        : selectedGenre
+          ? `MusicBrainz-tag “${rawTag}” gekoppeld aan “${selectedGenre}”. ${changed} bestaande nummers zijn opnieuw ingedeeld; toekomstige indexeringen gebruiken deze koppeling ook.`
+          : `Eigen koppeling voor “${rawTag}” verwijderd. ${changed} nummers zijn opnieuw ingedeeld met de standaard vertaaltabel.`)
+    } catch(e) { setGenreAdminError(errorMessage(e)) }
+    finally { setGenreTagMappingBusy(false) }
   }
 
   const filteredTracks = useMemo(() => {
@@ -668,18 +826,77 @@ export default function App() {
   const selectedBadgeResults = selectedPlayer ? evaluateBadges(selectedHoldings, [], selectedPlayer.portfolio.cash, genreListForTrack).filter(b=>b.unlocked) : []
   const activeGenreStats = useMemo(() => genreEditorTracks.reduce((acc, track) => {
     const entry = genreIndexEntries[trackGenreKey(track)]
-    if (!entry) acc.missing++
-    else if (entry.manualGenres?.length) acc.manual++
+    if (entry?.manualGenres?.length) acc.manual++
+    else if (!entry) acc.missing++
     else if (entry.status === 'error') acc.errors++
+    else if (entry.status === 'no-match') acc.noMatch++
+    else if (!entry.genres?.length || entry.genres.every(g=>normalizeGenreText(g)==='onbekend')) acc.unknown++
     else if (entry.source === 'musicbrainz') acc.musicbrainz++
     else if (entry.source === 'curated') acc.curated++
     else acc.unknown++
     return acc
-  }, { musicbrainz:0, curated:0, manual:0, unknown:0, errors:0, missing:0 }), [genreEditorTracks, genreIndexEntries])
-  const genreAdminRows = useMemo(() => {
+  }, { musicbrainz:0, curated:0, manual:0, unknown:0, errors:0, missing:0, noMatch:0 }), [genreEditorTracks, genreIndexEntries])
+
+  const filteredGenreAdminRows = useMemo(() => {
     const term = genreAdminQuery.trim().toLocaleLowerCase('nl-NL')
-    return genreEditorTracks.filter(track => !term || `${track.rank} ${track.title} ${track.artist}`.toLocaleLowerCase('nl-NL').includes(term)).slice(0, 100)
-  }, [genreEditorTracks, genreAdminQuery])
+    return genreEditorTracks.filter(track => {
+      const entry = genreIndexEntries[trackGenreKey(track)]
+      const manual = Boolean(entry?.manualGenres?.length)
+      const unknown = Boolean(entry && (!entry.genres?.length || entry.genres.every(g=>normalizeGenreText(g)==='onbekend')))
+      const matchesFilter = genreReviewFilter === 'all'
+        || (genreReviewFilter === 'needs-review' && !manual && (!entry || entry.status === 'error' || entry.status === 'no-match' || unknown || (Boolean(entry.musicbrainzId) && Number(entry.matchScore ?? 100) < 100)))
+        || (genreReviewFilter === 'missing' && !entry)
+        || (genreReviewFilter === 'unknown' && !manual && unknown)
+        || (genreReviewFilter === 'errors' && entry?.status === 'error')
+        || (genreReviewFilter === 'no-match' && entry?.status === 'no-match')
+        || (genreReviewFilter === 'manual' && manual)
+        || (genreReviewFilter === 'musicbrainz' && Boolean(entry?.musicbrainzId))
+        || (genreReviewFilter === 'curated' && entry?.source === 'curated')
+        || (genreReviewFilter === 'low-score' && Boolean(entry?.musicbrainzId) && Number(entry?.matchScore ?? 100) < 100)
+      const searchable = `${track.rank} ${track.title} ${track.artist} ${(entry?.rawTags || []).map(tag=>tag.name).join(' ')} ${entry?.musicbrainzTitle || ''} ${entry?.musicbrainzArtist || ''}`.toLocaleLowerCase('nl-NL')
+      return matchesFilter && (!term || searchable.includes(term))
+    }).sort((a,b) => {
+      const ea=genreIndexEntries[trackGenreKey(a)], eb=genreIndexEntries[trackGenreKey(b)]
+      const priority=(entry:TrackGenreEntry|undefined)=>entry?.status==='error'?0:entry?.status==='no-match'?1:!entry?2:(!entry.manualGenres?.length && entry.genres?.every(g=>normalizeGenreText(g)==='onbekend'))?3:4
+      return priority(ea)-priority(eb) || a.rank-b.rank
+    })
+  }, [genreEditorTracks, genreIndexEntries, genreAdminQuery, genreReviewFilter])
+  const genrePageCount = Math.max(1,Math.ceil(filteredGenreAdminRows.length/100))
+  const genreAdminRows = useMemo(() => filteredGenreAdminRows.slice(genreAdminPage*100,genreAdminPage*100+100),[filteredGenreAdminRows,genreAdminPage])
+
+  const unmappedTagRows = useMemo(() => {
+    const counts = new Map<string,{name:string;tracks:Set<string>;examples:string[]}>()
+    for (const track of genreEditorTracks) {
+      const entry = genreIndexEntries[trackGenreKey(track)]
+      for (const tag of entry?.rawTags || []) {
+        const key = normalizeGenreText(tag.name)
+        if (!key) continue
+        const row = counts.get(key) || {name:tag.name,tracks:new Set<string>(),examples:[]}
+        row.tracks.add(`${track.title} – ${track.artist}`)
+        if (row.examples.length<2 && !row.examples.includes(`${track.title} – ${track.artist}`)) row.examples.push(`${track.title} – ${track.artist}`)
+        counts.set(key,row)
+      }
+    }
+    const term=genreTagQuery.trim().toLocaleLowerCase('nl-NL')
+    return [...counts.entries()].map(([key,row])=>({
+      key,
+      name:row.name,
+      count:row.tracks.size,
+      examples:row.examples,
+      defaultGenre:mappedMusicBrainzTag(row.name),
+      customGenre:Object.prototype.hasOwnProperty.call(genreTagMappings,key) ? genreTagMappings[key] : undefined,
+      hasCustom:Object.prototype.hasOwnProperty.call(genreTagMappings,key)
+    })).filter(row=>!term || `${row.name} ${row.examples.join(' ')}`.toLocaleLowerCase('nl-NL').includes(term))
+      .sort((a,b)=>b.count-a.count || a.name.localeCompare(b.name,'nl'))
+  },[genreEditorTracks,genreIndexEntries,genreTagMappings,genreTagQuery])
+
+  const genreTagPageCount = Math.max(1, Math.ceil(unmappedTagRows.length / 60))
+  const genreTagPageRows = useMemo(() => unmappedTagRows.slice(genreTagPage * 60, genreTagPage * 60 + 60), [unmappedTagRows, genreTagPage])
+
+  const retryableGenreCount = useMemo(() => genreEditorTracks.reduce((count,track)=>{
+    const entry=genreIndexEntries[trackGenreKey(track)]
+    return count + (entry?.status==='error' || (entry?.status==='no-match' && !entry.matchRejected && !entry.manualGenres?.length) ? 1 : 0)
+  },0),[genreEditorTracks,genreIndexEntries])
 
 
   async function handlePasswordAuth(e: FormEvent) {
@@ -957,10 +1174,11 @@ export default function App() {
     setGenreExportMessage('')
     setGenreExportError('')
     try {
-      // Read-only export: this function never writes to Firestore or touches the indexing queue.
-      const [bucketSnapshot, jobSnapshot] = await Promise.all([
+      // Read-only export: do not write to Firestore or touch the indexing queue.
+      const [bucketSnapshot, jobSnapshot, mappingSnapshot] = await Promise.all([
         getDocs(collection(db, 'genreIndexBuckets')),
-        getDoc(doc(db, 'genreIndexJobs', 'current'))
+        getDoc(doc(db, 'genreIndexJobs', 'current')),
+        getDoc(doc(db, 'settings', 'genreTagMappings'))
       ])
       const buckets = bucketSnapshot.docs
         .map(bucketDoc => ({ id: bucketDoc.id, data: bucketDoc.data() }))
@@ -969,18 +1187,23 @@ export default function App() {
         const items = bucket.data.items
         return total + (items && typeof items === 'object' ? Object.keys(items).length : 0)
       }, 0)
+      const tagMappings = mappingSnapshot.exists() && mappingSnapshot.data().mappings && typeof mappingSnapshot.data().mappings === 'object'
+        ? mappingSnapshot.data().mappings as Record<string, string>
+        : {}
       const exportData = {
         exportType: 'top2000-genre-index',
-        exportVersion: 1,
+        exportVersion: 2,
         exportedAt: new Date().toISOString(),
         source: 'Firestore',
         readOnly: true,
         summary: {
           bucketCount: buckets.length,
           entryCount,
+          tagMappingCount: Object.keys(tagMappings).length,
           hasIndexingJob: jobSnapshot.exists()
         },
         buckets,
+        tagMappings,
         indexingJob: jobSnapshot.exists() ? jobSnapshot.data() : null
       }
       const json = JSON.stringify(exportData, null, 2)
@@ -993,7 +1216,7 @@ export default function App() {
       link.click()
       link.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      setGenreExportMessage(`Export aangemaakt: ${entryCount.toLocaleString('nl-NL')} genre-items in ${buckets.length} buckets${jobSnapshot.exists() ? ', inclusief indexeringsstatus' : ''}.`)
+      setGenreExportMessage(`Export aangemaakt: ${entryCount.toLocaleString('nl-NL')} genre-items in ${buckets.length} buckets en ${Object.keys(tagMappings).length} eigen tagkoppelingen${jobSnapshot.exists() ? ', inclusief indexeringsstatus' : ''}.`)
     } catch (e) {
       setGenreExportError(errorMessage(e))
     } finally {
@@ -1163,36 +1386,80 @@ export default function App() {
         <section className="panel chart-panel"><div className="panel-heading"><div><div className="eyebrow">PORTFOLIO-ANALYSE</div><h3>Verdeling van je beleggingen</h3></div><span className="track-count">Aankoopwaarde</span></div>{holdingList.length ? <div className="allocation-list">{[...holdingList].sort((a,b)=>b.price-a.price).slice(0,8).map(item => <div className="allocation-row" key={item.rank}><span>#{item.rank} · {item.title}</span><div className="allocation-track"><i style={{width: `${invested ? item.price / invested * 100 : 0}%`}}/></div><strong>{money(item.price)}</strong></div>)}</div> : <div className="chart-empty">Koop nummers om de verdeling van je portfolio te zien.</div>}<p className="chart-disclaimer">Een historische vermogensgrafiek verschijnt zodra de eerste jaarlijkse herwaardering is opgeslagen. Er wordt nu geen rendement verzonnen.</p></section>
       </> : activeTab === 'collection' ? <section className="panel collection-panel"><div className="panel-heading"><div><div className="eyebrow">JOUW MUZIEKCOLLECTIE</div><h2>Mijn platenkast</h2><p className="muted">Je volledige verzameling. Speel een nummer af of beheer je positie rechtstreeks vanuit deze lijst.</p></div><span className="track-count">{holdingList.length} platen</span></div><div className="collection-toolbar"><label className="search-box"><Search size={16}/><input value={collectionQuery} onChange={e=>setCollectionQuery(e.target.value)} placeholder="Zoek in je platenkast…" aria-label="Zoek in je platenkast"/></label><span className="muted">{holdingList.filter(h=>`${h.title} ${h.artist}`.toLocaleLowerCase('nl-NL').includes(collectionQuery.toLocaleLowerCase('nl-NL'))).length} resultaten</span></div>{holdingList.length ? <div className="collection-grid">{holdingList.filter(h=>`${h.title} ${h.artist}`.toLocaleLowerCase('nl-NL').includes(collectionQuery.toLocaleLowerCase('nl-NL'))).map(h=><article className="collection-card" key={h.rank}><div className="collection-cover"><Artwork title={h.title} artist={h.artist}/><button className="collection-play" onClick={()=>void playTrackPreview({...h,price:h.price})} title={`Speel ${h.title} af`}><Play size={17} fill="currentColor"/></button></div><div className="collection-meta"><strong>{h.title}</strong><small>{h.artist}</small><small>Notering #{h.rank} · {money(h.price)}</small></div><div className="collection-actions"><button className="buy-button collection-play-text" onClick={()=>void playTrackPreview({...h,price:h.price})} disabled={previewLoadingRank===h.rank}>{previewLoadingRank===h.rank?'Laden…':'Afspelen'}</button><button className="sell-button" onClick={()=>addToPlaylist({...h,price:h.price})}><ListPlus size={14}/> Wachtrij</button><button className="sell-button" onClick={()=>setPendingSale(h)} disabled={!gameEnabled || !marketOpen || sellingRank!==null}>Verkoop</button></div></article>)}</div> : <div className="chart-empty">Je platenkast is nog leeg. Koop nummers via de markt om je collectie te vullen.</div>}{holdingList.length>0 && holdingList.filter(h=>`${h.title} ${h.artist}`.toLocaleLowerCase('nl-NL').includes(collectionQuery.toLocaleLowerCase('nl-NL'))).length===0 && <div className="chart-empty">Geen nummers gevonden voor “{collectionQuery}”.</div>}</section> : activeTab === 'badges' ? <section className="panel badges-panel"><div className="panel-heading"><div><div className="eyebrow"><Sparkles size={14}/> PRESTATIES & MUZIEKVERZAMELING</div><h2>Jouw trofeeënkast.</h2><p className="muted">100 badges om te verdienen. Sommige zijn permanent, andere veranderen mee met je portefeuille of gelden alleen dit seizoen.</p></div><span className="track-count">{unlockedBadges.length} / 100 verdiend</span></div><div className="badge-progress"><span style={{width:`${unlockedBadges.length}%`}}/></div><div className="badge-rarity-legend"><span><i className="rarity-common"/> Gewoon</span><span><i className="rarity-uncommon"/> Ongewoon</span><span><i className="rarity-rare"/> Zeldzaam</span><span><i className="rarity-epic"/> Episch</span><span><i className="rarity-legendary"/> Legendarisch</span></div>{['Artiesten','Genres','Beleggen','Historie','Jaarlijks','Roast','Collectie','Sociaal','Wildcard','Geheim'].map(category=><div className="badge-category" key={category}><div className="badge-category-head"><h3>{category}</h3><span>{badgeResults.filter(b=>b.category===category&&b.unlocked).length} / {badgeResults.filter(b=>b.category===category).length}</span></div><div className="badge-grid">{badgeResults.filter(b=>b.category===category).map(b=><article className={`achievement-badge ${b.unlocked?'is-unlocked':'is-locked'} rarity-${b.rarity}`} key={b.id} tabIndex={b.tracks.length ? 0 : undefined}><div className="achievement-medallion"><span>{b.icon}</span><small>{b.id.slice(-3)}</small></div><div className="achievement-copy"><strong>{b.name}</strong><small>{b.description}</small><em>{b.unlocked?'VERDIEND':b.requirement}</em></div><span className="achievement-rarity">{({common:'GEWOON',uncommon:'ONGEWOON',rare:'ZELDZAAM',epic:'EPISCH',legendary:'LEGENDARISCH'} as Record<string,string>)[b.rarity]}</span>{b.tracks.length>0 && <div className="badge-tracks" role="tooltip"><strong>{b.unlocked?'Hier komt het door':'Telt nu mee'} ({b.tracks.length})</strong>{b.tracks.slice(0,10).map(t=><span key={t.rank}>{t.title} · {t.artist}{b.category==='Genres' ? ` (${t.genres.slice(0,2).join(', ')})` : ''}</span>)}{b.tracks.length>10 && <small>+ {b.tracks.length-10} meer</small>}</div>}</article>)}</div></div>)}<p className="chart-disclaimer">De eerste badgevoorwaarden worden nu automatisch bijgehouden op basis van je collectie en transacties. Historische, sociale en jaarlijkse badges worden geactiveerd zodra de benodigde editie- en weekgegevens beschikbaar zijn. Badges leveren geen punten op.</p></section> : activeTab === 'players' ? <section className="panel players-panel"><div className="panel-heading"><div><div className="eyebrow">DE VRIENDENGROEP</div><h2>Deelnemers</h2><p className="muted">Bekijk wie er meedoet en open een portfolio.</p></div><div className="panel-heading-actions"><span className="track-count">{standings.length} spelers</span><button className="sell-button" onClick={()=>void refreshStandings()} disabled={playersLoading}>Ververs</button></div></div><div className="live-presence-panel"><div className="live-presence-heading"><strong><i/> Nu online</strong><span>{liveListeners.length} {liveListeners.length===1?'speler':'spelers'}</span></div>{liveListeners.length ? <div className="live-presence-list">{liveListeners.map(person=><div className="live-presence-person" key={person.uid} title={person.trackTitle ? `Luistert naar ${person.trackTitle} – ${person.artist}` : `${person.displayName} is online`}><Avatar profile={{displayName:person.displayName,email:null,photoData:person.photoData}}/><strong>{person.displayName}{person.uid===user.uid?' (jij)':''}</strong><small className="live-person-activity">{person.trackTitle ? `Luistert naar ${person.trackTitle} – ${person.artist}` : person.page === 'market' ? 'Bekijkt de markt' : person.page === 'players' ? 'Bekijkt de deelnemers' : person.page === 'collection' ? 'In de platenkast' : person.page === 'badges' ? 'Bekijk badges' : person.page === 'history' ? 'Bekijk transacties' : person.page === 'overview' ? 'Op het overzicht' : 'Online'}</small><i className={person.trackTitle?'is-listening':''}/></div>)}</div> : <p className="muted">Er zijn momenteel geen andere spelers online.</p>}</div>{playersLoading ? <div className="chart-empty">Deelnemers laden…</div> : standings.length ? <div className="players-table">{standings.map((player,index) => { const playerHoldings = Object.values(player.portfolio.holdings ?? {}) as Holding[]; const playerInvested = playerHoldings.reduce((n,h)=>n+h.price,0); const wealth = player.portfolio.cash + playerInvested; return <button className="player-card-row" key={player.uid} onClick={() => setSelectedPlayer(player)}><span className="standing-place">{index+1}</span><span className="participant-avatar-tone" style={{'--player-tone':playerTone(player.uid)} as React.CSSProperties}><Avatar profile={{displayName:player.profile.displayName,email:null,photoData:player.profile.photoData}}/></span><span className="player-card-name"><strong>{player.profile.displayName}{player.uid === user.uid ? ' (jij)' : ''}</strong><small>{playerHoldings.length} posities · {money(player.portfolio.cash)} vrij</small>{liveListeners.find(x=>x.uid===player.uid)?.trackTitle && <small className="participant-listening-track">Luistert naar: {liveListeners.find(x=>x.uid===player.uid)!.trackTitle} – {liveListeners.find(x=>x.uid===player.uid)!.artist}</small>}</span>{liveListeners.find(x=>x.uid===player.uid)?.trackTitle && <span className="participant-listening-tag"><i/> Luistert</span>}<span className="player-card-value"><strong>{money(wealth)}</strong><small>Aankoopwaarde</small></span><ArrowUpRight size={17}/></button>})}</div> : <div className="chart-empty">Nog geen deelnemers gevonden. Deel de website met je groep.</div>}</section> : activeTab === 'history' ? <section className="panel players-panel"><div className="panel-heading"><div><div className="eyebrow">PERSOONLIJK TRANSACTIELOG</div><h2>Mijn transacties</h2><p className="muted">Je aankopen en verkopen, nieuwste bovenaan.</p></div><span className="track-count">{myTransactions.length} transacties</span></div><div className="admin-transactions">{myTransactions.length ? myTransactions.map(t=><div className="admin-transaction-row" key={t.id}><Artwork title={t.title} artist={t.artist}/><span className={t.type==='buy'?'transaction-buy':'transaction-sell'}>{t.type==='buy'?'KOOP':'VERKOOP'}</span><div><strong>{t.title}</strong><small>{t.artist} · #{t.rank}</small></div><strong>{money(t.amount)}</strong><small>{new Date(t.at).toLocaleString('nl-NL')}</small></div>) : <div className="chart-empty">Je hebt nog geen nummers gekocht of verkocht.</div>}</div></section> : activeTab === 'admin' && !isAdmin ? <section className="panel admin-panel admin-setup-panel"><div className="eyebrow"><ShieldCheck size={14}/> BEHEERDERSINSTELLING</div><h2>Beheer is nog niet geactiveerd.</h2><p className="muted">Je account heeft momenteel geen beheerrechten. Maak één keer een admin-document aan in Firebase. Daarna verschijnt het volledige dashboard hier.</p><div className="admin-uid-box"><span>Jouw Firebase gebruikers-ID (UID)</span><code>{user.uid}</code><button className="sell-button" onClick={() => { void navigator.clipboard?.writeText(user.uid); setNotice('UID gekopieerd.') }}>Kopieer UID</button></div><ol className="admin-setup-steps"><li>Open Firebase Console → Firestore Database → Data.</li><li>Maak een collectie <code>admins</code> (als die nog niet bestaat).</li><li>Maak een document met exact bovenstaande UID als document-ID.</li><li>Voeg veld <code>enabled</code> toe met type <code>boolean</code> en waarde <code>true</code>.</li><li>Ververs deze pagina. De beheerrechten worden automatisch opnieuw gecontroleerd bij opnieuw inloggen.</li></ol><p className="chart-disclaimer">Dit scherm is alleen een uitleg. Je kunt jezelf niet vanuit de app beheerder maken.</p></section> : activeTab === 'admin' && isAdmin ? <section className="panel admin-panel"><div className="panel-heading"><div><div className="eyebrow">SPELBEHEER</div><h2>Beheerdersdashboard</h2><p className="muted">Beheer de markt, editie en deelnemers.</p><p className="muted">LinkedIn-klikken: {linkedinClicks===null ? <button className="text-action" onClick={loadLinkedinClicks}>tonen</button> : <strong>{linkedinClicks.reduce((n,x)=>n+x.count,0)} klikken door {linkedinClicks.length} {linkedinClicks.length===1?'speler':'spelers'}</strong>}</p>{linkedinClicks && linkedinClicks.length>0 && <ul className="linkedin-clicks">{linkedinClicks.map(x=><li key={x.uid}><span>{x.name}</span><span>{x.count}× · {x.last ? new Date(x.last).toLocaleString('nl-NL') : ''}</span></li>)}</ul>}</div><span className="neutral-tag">ADMIN</span></div><div className="admin-tabs" role="tablist">{([['players','Spelers'],['game','Spel & markt'],['edition','Nieuwe lijst'],['genres','Genre-index'],['export','Database-export'],['maintenance','Reset & onderhoud']] as const).map(([k,l])=><button key={k} className={adminSection===k?'app-tab active':'app-tab'} onClick={()=>setAdminSection(k)}>{l}</button>)}</div>{adminSection==='game' && <><div className="admin-settings"><div className="admin-setting-card"><div><strong>Marktstatus</strong><p className="muted">{marketOpen ? 'Deelnemers kunnen kopen en verkopen.' : 'Handel is tijdelijk geblokkeerd.'}</p></div><button className={marketOpen ? 'buy-button danger-button' : 'buy-button'} disabled={adminBusy} onClick={() => void saveGameSettings({marketOpen:!marketOpen})}>{marketOpen ? 'Markt sluiten' : 'Markt openen'}</button></div><div className="admin-setting-card"><div><strong>Spelmodus</strong><p className="muted">Schakel alle aankopen en verkopen centraal in of uit.</p></div><button className={gameEnabled ? 'buy-button' : 'buy-button danger-button'} disabled={adminBusy} onClick={() => void saveGameSettings({gameEnabled:!gameEnabled})}>{gameEnabled ? 'Spel uitschakelen' : 'Spel inschakelen'}</button></div><div className="admin-setting-card"><div><strong>Actieve editie</strong><p className="muted">Naam van de Top 2000-lijst die momenteel wordt gebruikt.</p></div><div className="admin-edition"><input value={activeEdition} onChange={e=>setActiveEdition(e.target.value)} aria-label="Actieve editie"/><button className="buy-button" disabled={adminBusy || !activeEdition.trim()} onClick={()=>void saveGameSettings({activeEdition:activeEdition.trim()})}>Opslaan</button></div></div></div>{activeEditionId && <div className="panel-subsection"><div><strong>Database-optimalisatie</strong><p className="muted">Zet de actieve Top 2000 om van 2.000 losse Firestore-documenten naar 20 compacte documenten. Dit is een eenmalige migratie.</p></div><button className="sell-button" disabled={adminBusy} onClick={()=>void migrateActiveEditionToChunks()}>Optimaliseer actieve editie</button></div>}</>}{adminSection==='genres' && <>
   <div className="genre-admin-intro">
-    <div><div className="eyebrow">MUZIEKMETADATA · GRATIS BRON</div><h3>Genre-index</h3><p className="muted">Iedere unieke combinatie van titel en artiest wordt één keer opgezocht. Live-, album- en remaster-aanduidingen worden bij het matchen genegeerd. Bestaande resultaten en handmatige correcties blijven bewaard voor volgende Top 2000-edities.</p></div>
-    <span className="neutral-tag">MUSICBRAINZ</span>
+    <div><div className="eyebrow">MUZIEKDATA · KWALITEITSCONTROLE</div><h3>Genre-index en correcties</h3><p className="muted">Controleer foutmeldingen, ontbrekende genres en MusicBrainz-matches. Je kunt genres per nummer corrigeren, een andere opname kiezen of een ruwe MusicBrainz-tag één keer aan een vast genre koppelen. Handmatige correcties blijven leidend.</p></div>
+    <span className="neutral-tag">32 DATABASEBUCKETS</span>
   </div>
   <div className="genre-stats-grid">
-    <div><strong>{activeGenreStats.musicbrainz}</strong><small>MusicBrainz</small></div>
+    <div><strong>{activeGenreStats.musicbrainz}</strong><small>Genres uit MusicBrainz</small></div>
     <div><strong>{activeGenreStats.curated}</strong><small>Bestaande indeling</small></div>
-    <div><strong>{activeGenreStats.manual}</strong><small>Handmatig</small></div>
-    <div><strong>{activeGenreStats.missing}</strong><small>Nog niet geïndexeerd</small></div>
-    <div><strong>{activeGenreStats.unknown}</strong><small>Geen genre gevonden</small></div>
-    <div><strong>{activeGenreStats.errors}</strong><small>Fouten</small></div>
+    <div><strong>{activeGenreStats.manual}</strong><small>Handmatige correcties</small></div>
+    <div><strong>{activeGenreStats.missing}</strong><small>Nog geen indexrecord</small></div>
+    <div><strong>{activeGenreStats.unknown}</strong><small>Geen bruikbaar genre</small></div>
+    <div><strong>{activeGenreStats.noMatch}</strong><small>Geen opname gevonden</small></div>
+    <div><strong>{activeGenreStats.errors}</strong><small>Technische fouten</small></div>
   </div>
   <div className="genre-index-controls">
-    <label><span>Te indexeren Top 2000-lijst</span><select value={genreTargetEditionId || '__active__'} onChange={e=>setGenreTargetEditionId(e.target.value)}><option value="__active__">Actieve lijst · {activeEdition}</option>{editionHistory.filter(ed=>ed.id!==activeEditionId).map(ed=><option key={ed.id} value={ed.id}>{ed.name} · {ed.status}</option>)}</select></label>
+    <label><span>Te controleren Top 2000-lijst</span><select value={genreTargetEditionId || '__active__'} onChange={e=>{setGenreTargetEditionId(e.target.value);setGenreAdminPage(0)}}><option value="__active__">Actieve lijst · {activeEdition}</option>{editionHistory.filter(ed=>ed.id!==activeEditionId).map(ed=><option key={ed.id} value={ed.id}>{ed.name} · {ed.status}</option>)}</select></label>
     <div className="genre-index-actions">
       <button className="primary-button" disabled={genreAdminBusy || genreIndexLoading || genreEditorLoading || genreWorkerRunning} onClick={()=>void (genreIndexJob && genreIndexJob.editionId === selectedGenreEditionId && ['ready','paused','running'].includes(genreIndexJob.status) && genreIndexJob.cursor < genreIndexJob.total ? runGenreIndexQueue() : prepareGenreIndexing(false))}>{genreAdminBusy ? 'Voorbereiden…' : genreWorkerRunning ? 'Indexeren…' : genreIndexJob && genreIndexJob.editionId === selectedGenreEditionId && ['ready','paused','running'].includes(genreIndexJob.status) && genreIndexJob.cursor < genreIndexJob.total ? 'Hervat indexering' : 'Indexeer nieuwe nummers'} <ArrowUpRight size={15}/></button>
-      <button className="sell-button" disabled={genreAdminBusy || genreIndexLoading || genreEditorLoading || genreWorkerRunning || activeGenreStats.errors===0} onClick={()=>void prepareGenreIndexing(true)}>Probeer fouten opnieuw ({activeGenreStats.errors})</button>
+      <button className="sell-button" disabled={genreAdminBusy || genreIndexLoading || genreEditorLoading || genreWorkerRunning || hasResumableGenreJob || retryableGenreCount===0} onClick={()=>void prepareGenreIndexing(true)}>Probeer fouten / geen match opnieuw ({retryableGenreCount})</button>
       <button className="sell-button" disabled={!genreWorkerRunning} onClick={()=>void pauseGenreIndexQueue()}>Pauzeren</button>
     </div>
   </div>
   {genreIndexLoading && <div className="notice import-notice">Genre-index laden uit Firestore…</div>}{genreEditorLoading && <div className="notice import-notice">Geselecteerde Top 2000-lijst laden…</div>}
-  {genreIndexJob && <div className="genre-job-status"><div className="genre-job-top"><strong>{genreIndexJob.status==='completed'?'Indexering afgerond':genreIndexJob.status==='completed-with-errors'?'Afgerond met fouten':genreIndexJob.status==='paused'?'Indexering gepauzeerd':genreIndexJob.status==='running'?'Indexering actief':'Indexering klaar om te starten'}</strong><span>{Number(genreIndexJob.cursor||0).toLocaleString('nl-NL')} / {Number(genreIndexJob.total||0).toLocaleString('nl-NL')}</span></div><div className="genre-progress-track"><i style={{width:`${genreIndexJob.total ? Math.min(100, Number(genreIndexJob.cursor||0)/genreIndexJob.total*100) : 0}%`}}/></div><small>{genreIndexJob.errors || 0} fouten · laatst verwerkt: {genreIndexJob.lastTrack || 'nog niets'}</small><p className="muted">De indexering doet maximaal één MusicBrainz-aanvraag per seconde. Houd dit beheerscherm open; na een onderbreking kun je dezelfde wachtrij later hervatten.</p></div>}
+  {genreIndexJob && <div className="genre-job-status"><div className="genre-job-top"><strong>{genreIndexJob.status==='completed'?'Indexering afgerond':genreIndexJob.status==='completed-with-errors'?'Afgerond met fouten':genreIndexJob.status==='paused'?'Indexering gepauzeerd':genreIndexJob.status==='running'?'Indexering actief':'Indexering klaar om te starten'}</strong><span>{Number(genreIndexJob.cursor||0).toLocaleString('nl-NL')} / {Number(genreIndexJob.total||0).toLocaleString('nl-NL')}</span></div><div className="genre-progress-track"><i style={{width:`${genreIndexJob.total ? Math.min(100, Number(genreIndexJob.cursor||0)/genreIndexJob.total*100) : 0}%`}}/></div><small>{genreIndexJob.errors || 0} fouten · laatst verwerkt: {genreIndexJob.lastTrack || 'nog niets'}</small><p className="muted">De indexering wacht minimaal 1,15 seconde tussen MusicBrainz-aanvragen. De wachtrij is hervatbaar; bestaande handmatige correcties worden overgeslagen.</p></div>}
   {genreAdminMessage && <div className="notice success import-notice">{genreAdminMessage}</div>}{genreAdminError && <div className="notice error import-notice">{genreAdminError}</div>}
   <div className="genre-editor panel-subsection">
-    <div className="panel-heading"><div><div className="eyebrow">CONTROLE & CORRECTIES</div><h3>Genres per nummer</h3><p className="muted">Controleer de classificatie van de geselecteerde lijst en pas die waar nodig handmatig aan. Een correctie wordt permanent opgeslagen en wint altijd van automatische data.</p></div><span className="track-count">Maximaal 100 resultaten</span></div>
-    <label className="search-box"><Search size={16}/><input value={genreAdminQuery} onChange={e=>setGenreAdminQuery(e.target.value)} placeholder="Zoek nummer of artiest…" aria-label="Zoek in genre-index"/></label>
-    {genreEditTrack && <div className="genre-edit-form"><div><strong>{genreEditTrack.title}</strong><small>{genreEditTrack.artist}</small></div><label><span>Genres (scheid met komma's)</span><input value={genreEditInput} onChange={e=>setGenreEditInput(e.target.value)} placeholder="bijv. synthpop, new wave"/></label><div className="genre-edit-actions"><button className="buy-button" disabled={genreAdminBusy || genreWorkerRunning} onClick={()=>void saveManualGenreOverride()}>Correctie opslaan</button><button className="sell-button" onClick={()=>{setGenreEditTrack(null);setGenreEditInput('')}}>Annuleren</button></div></div>}
-    <div className="genre-admin-list">{genreAdminRows.map(track=>{const info=genreForDisplay(track);return <div className="genre-admin-row" key={info.key}><div className="genre-admin-track"><strong>#{track.rank} · {track.title}</strong><small>{track.artist}</small></div><div className="genre-admin-labels">{info.genres.map(genre=><span key={genre}>{genre}</span>)}<small>{info.source}{info.entry?.status==='error' ? ` · ${info.entry.error || 'API-fout'}` : ''}</small>{Boolean(info.entry?.rawTags?.length) && <small className="genre-raw-tags" title="Ruwe MusicBrainz-tags">Bron-tags: {info.entry!.rawTags.slice(0,8).map(tag=>tag.name).join(' · ')}</small>}{info.entry?.musicbrainzTitle && <small className="genre-raw-tags">Match: {info.entry.musicbrainzTitle} · {info.entry.musicbrainzArtist}</small>}</div><div className="genre-admin-row-actions"><button className="text-action" disabled={genreWorkerRunning || genreAdminBusy} onClick={()=>{setGenreEditTrack({key:info.key,title:track.title,artist:track.artist});setGenreEditInput((info.entry?.manualGenres?.length ? info.entry.manualGenres : info.genres).join(', '))}}>{info.entry?.manualGenres?.length?'Wijzig':'Aanpassen'}</button>{Boolean(info.entry?.manualGenres?.length) && <button className="text-action" disabled={genreWorkerRunning || genreAdminBusy} onClick={()=>void clearManualGenreOverride(track)}>Herstel</button>}</div></div>})}{genreAdminRows.length===0 && <p className="muted">Geen nummers gevonden.</p>}</div>
+    <div className="panel-heading"><div><div className="eyebrow">CONTROLE & CORRECTIES</div><h3>Genres per nummer</h3><p className="muted">De standaardweergave toont eerst nummers die aandacht nodig hebben. Kies een filter om ook alle correcte classificaties of handmatige correcties te bekijken.</p></div><span className="track-count">{filteredGenreAdminRows.length.toLocaleString('nl-NL')} resultaten</span></div>
+    <div className="genre-review-toolbar"><label className="search-box"><Search size={16}/><input value={genreAdminQuery} onChange={e=>{setGenreAdminQuery(e.target.value);setGenreAdminPage(0)}} placeholder="Zoek titel, artiest, rang of bron-tag…" aria-label="Zoek in genre-index"/></label><select value={genreReviewFilter} onChange={e=>{setGenreReviewFilter(e.target.value as GenreReviewFilter);setGenreAdminPage(0)}} aria-label="Filter genre-index"><option value="needs-review">Aandacht nodig</option><option value="all">Alle nummers</option><option value="missing">Nog niet geïndexeerd</option><option value="unknown">Geen bruikbaar genre</option><option value="errors">Technische fouten</option><option value="no-match">Geen MusicBrainz-match</option><option value="low-score">Matchscore lager dan 100</option><option value="musicbrainz">MusicBrainz-matches</option><option value="curated">Bestaande indeling</option><option value="manual">Handmatig aangepast</option></select></div>
+    {genreEditTrack && <div className="genre-edit-form genre-edit-form-expanded"><div className="genre-edit-heading"><strong>{genreEditTrack.title}</strong><small>{genreEditTrack.artist} · selecteer maximaal vier genres</small></div><label className="genre-choice-search"><span>Filter genrekeuzes</span><input value={genreChoiceQuery} onChange={e=>setGenreChoiceQuery(e.target.value)} placeholder="Bijv. rock, soul, elektronisch…"/></label><div className="genre-choice-groups">{CANONICAL_GENRE_GROUPS.map(group=>{
+      const choices=group.genres.filter(genre=>!genreChoiceQuery.trim() || genre.toLocaleLowerCase('nl-NL').includes(genreChoiceQuery.trim().toLocaleLowerCase('nl-NL')))
+      if(!choices.length) return null
+      return <div className="genre-choice-group" key={group.label}><strong>{group.label}</strong><div>{choices.map(genre=><label className="genre-choice" key={genre}><input type="checkbox" checked={genreEditSelectedGenres.includes(genre)} disabled={genreAdminBusy || genreWorkerRunning || (!genreEditSelectedGenres.includes(genre) && genreEditSelectedGenres.length>=4)} onChange={e=>setGenreEditSelectedGenres(current=>e.target.checked ? [...current,genre].slice(0,4) : current.filter(x=>x!==genre))}/><span>{genre==='onbekend'?'Onbekend / geen passende categorie':genre}</span></label>)}</div></div>
+    })}</div><div className="genre-edit-footer"><span>{genreEditSelectedGenres.length} / 4 geselecteerd</span><div className="genre-edit-actions"><button className="buy-button" disabled={genreAdminBusy || genreWorkerRunning || !genreEditSelectedGenres.length} onClick={()=>void saveManualGenreOverride()}>Correctie opslaan</button><button className="sell-button" onClick={()=>{setGenreEditTrack(null);setGenreEditSelectedGenres([]);setGenreChoiceQuery('')}}>Annuleren</button></div></div></div>}
+    {genreMatchTrack && <div className="genre-match-editor"><div className="genre-match-heading"><div><strong>MusicBrainz-opname controleren</strong><small>Voor: {genreMatchTrack.title} – {genreMatchTrack.artist}</small></div><button className="text-action" onClick={()=>{setGenreMatchTrack(null);setGenreMatchCandidates([]);setGenreMatchError('')}}>Sluiten</button></div><div className="genre-match-search"><label><span>Zoektitel</span><input value={genreMatchSearchTitle} onChange={e=>setGenreMatchSearchTitle(e.target.value)}/></label><label><span>Artiest / uitvoerende</span><input value={genreMatchSearchArtist} onChange={e=>setGenreMatchSearchArtist(e.target.value)}/></label><button className="buy-button" disabled={genreMatchLoading || !genreMatchSearchTitle.trim() || !genreMatchSearchArtist.trim()} onClick={()=>void searchGenreMatchCandidates()}>{genreMatchLoading?'Zoeken…':'Zoek op MusicBrainz'}</button></div>{genreMatchError && <div className="notice import-notice">{genreMatchError}</div>}{genreMatchCandidates.length>0 && <div className="genre-match-results"><strong>{genreMatchCandidates.length} mogelijke opnames</strong>{genreMatchCandidates.map(candidate=><div className="genre-match-candidate" key={candidate.recordingId}><div><b>{candidate.title}</b><small>{candidate.artist}{candidate.firstReleaseDate?` · ${candidate.firstReleaseDate}`:''} · score {candidate.matchScore}</small><small className="genre-match-id">{candidate.recordingId}</small></div><button className="sell-button" disabled={genreAdminBusy || genreWorkerRunning} onClick={()=>void applyGenreMatchCandidate(candidate)}>Gebruik deze opname</button></div>)}</div>}<p className="chart-disclaimer">Controleer titel, artiest en eventuele live-/albumversie voordat je een kandidaat kiest. De geselecteerde opname vervangt alleen de MusicBrainz-koppeling; een bestaande handmatige genre-indeling blijft behouden.</p></div>}
+    <div className="genre-admin-list">{genreAdminRows.map(track=>{
+      const info=genreForDisplay(track)
+      const currentManual=Boolean(info.entry?.manualGenres?.length)
+      const hasMatch=Boolean(info.entry?.musicbrainzId)
+      return <div className="genre-admin-row" key={info.key}>
+        <div className="genre-admin-track"><strong>#{track.rank} · {track.title}</strong><small>{track.artist}</small></div>
+        <div className="genre-admin-labels">{info.genres.map(genre=><span key={genre}>{genre}</span>)}<small>{currentManual?'Handmatige correctie':info.source}{info.entry?.status==='error' ? ` · ${info.entry.error || 'API-fout'}` : ''}</small>{Boolean(info.entry?.rawTags?.length) && <small className="genre-raw-tags" title="Ruwe MusicBrainz-tags">Bron-tags: {info.entry!.rawTags.slice(0,8).map(tag=>`${tag.name}${tag.count>1?` (${tag.count})`:''}`).join(' · ')}</small>}{hasMatch && <small className="genre-raw-tags">Match: {info.entry!.musicbrainzTitle || 'Titel onbekend'} · {info.entry!.musicbrainzArtist || 'Artiest onbekend'} · score {info.entry!.matchScore ?? '—'}</small>}{!info.entry && <small>Nog geen record in de genre-index</small>}</div>
+        <div className="genre-admin-row-actions"><button className="text-action" disabled={genreWorkerRunning || genreAdminBusy} onClick={()=>{setGenreEditTrack({key:info.key,title:track.title,artist:track.artist});setGenreEditSelectedGenres((info.entry?.manualGenres?.length ? info.entry.manualGenres : info.genres).map(genre=>canonicalizeGenreSelection(genre)).filter((genre):genre is string=>Boolean(genre)).slice(0,4));setGenreChoiceQuery('')}}>{currentManual?'Wijzig genres':'Corrigeer genres'}</button><button className="text-action" disabled={genreWorkerRunning || genreAdminBusy} onClick={()=>openGenreMatchEditor(track)}>{hasMatch?'Wijzig match':'Zoek match'}</button>{hasMatch && <button className="text-action danger-text-action" disabled={genreWorkerRunning || genreAdminBusy} onClick={()=>void rejectGenreMatch(track)}>Match afkeuren</button>}{Boolean(info.entry?.manualGenres?.length) && <button className="text-action" disabled={genreWorkerRunning || genreAdminBusy} onClick={()=>void clearManualGenreOverride(track)}>Herstel genres</button>}{(info.entry?.status==='error' || info.entry?.status==='no-match') && !info.entry?.matchRejected && <button className="text-action" disabled={genreWorkerRunning || genreAdminBusy || hasResumableGenreJob} onClick={()=>void retrySingleGenreTrack(track)}>Opnieuw zoeken</button>}</div>
+      </div>
+    })}{genreAdminRows.length===0 && <p className="muted">Geen nummers gevonden met deze filters.</p>}</div>
+    {filteredGenreAdminRows.length>100 && <div className="genre-pagination"><span>Pagina {genreAdminPage+1} van {genrePageCount} · {filteredGenreAdminRows.length.toLocaleString('nl-NL')} nummers</span><div><button className="sell-button" disabled={genreAdminPage===0} onClick={()=>setGenreAdminPage(p=>Math.max(0,p-1))}>Vorige</button><button className="sell-button" disabled={genreAdminPage+1>=genrePageCount} onClick={()=>setGenreAdminPage(p=>Math.min(genrePageCount-1,p+1))}>Volgende</button></div></div>}
   </div>
-  <p className="chart-disclaimer">De classificatie is gebaseerd op MusicBrainz-tags waar die beschikbaar zijn. Onbekende tags worden niet geforceerd naar een genre vertaald. De bestaande genre-indeling blijft als terugvaloptie beschikbaar. Er wordt geen Last.fm-API of betaald abonnement gebruikt.</p>
-</>}{adminSection==='export' && <><div className="panel-subsection reset-panel"><div><div className="eyebrow">DATABASEBACK-UP · ALLEEN LEZEN</div><h3>Genre-index exporteren</h3><p className="muted">Download alle opgeslagen genre-indexgegevens uit Firestore in één JSON-bestand. De export bevat de 32 mogelijke buckets (alleen buckets die bestaan), alle gevonden genre-items, ruwe MusicBrainz-tags, handmatige correcties en de huidige indexeringswachtrij met voortgang.</p><p className="muted">Deze actie leest uitsluitend gegevens. Er wordt niets aangepast, verwijderd of opnieuw geïndexeerd.</p></div><button className="buy-button" disabled={genreExportBusy || !db || !isAdmin} onClick={()=>void exportGenreDatabase()}>{genreExportBusy ? 'Exporteren…' : 'Download JSON-export'} <Download size={15}/></button></div>{genreExportMessage && <div className="notice success import-notice">{genreExportMessage}</div>}{genreExportError && <div className="notice error import-notice">Export mislukt: {genreExportError}</div>}<div className="panel-subsection"><strong>Wat zit er in het bestand?</strong><ul className="admin-setup-steps"><li>Genre-indeling per nummer, inclusief bron en status.</li><li>Ruwe tags en MusicBrainz-matchgegevens.</li><li>Handmatige genre-overrides.</li><li>Indexeringswachtrij, cursor, voortgang en eventuele fouten.</li></ul></div></>}{adminSection==='maintenance' && <><div className="panel-subsection reset-panel"><div><div className="eyebrow">NIEUWE SPELRONDE</div><h3>Iedereen terug naar 10.000 punten</h3><p className="muted">Verwijdert alle posities en transacties, maar behoudt spelersaccounts en de historische Top 2000-edities.</p></div><button className="buy-button danger-button" disabled={resetBusy || adminBusy} onClick={()=>void resetAllPlayerPoints()}>{resetBusy ? 'Resetten…' : 'Reset alle spelerspunten'}</button></div><div className="panel-subsection reset-panel"><div><div className="eyebrow">TEST- EN ACCOUNTBEHEER</div><h3>Eén speler volledig resetten</h3><p className="muted">Zet één account terug naar 10.000 punten en wis alleen diens portfolio, transacties en portfoliohistorie. Login en profiel blijven behouden.</p></div><div className="admin-edition"><select value={resetTargetUid} onChange={e=>setResetTargetUid(e.target.value)} aria-label="Selecteer speler voor reset"><option value="">Selecteer speler…</option>{adminPlayers.map(p=><option key={p.uid} value={p.uid}>{p.displayName}{p.isTestAccount ? ' · testaccount' : ''}</option>)}</select><button className="buy-button danger-button" disabled={!resetTargetUid || resetBusy || adminBusy} onClick={()=>void resetSinglePlayer()}>{resetBusy ? 'Resetten…' : 'Reset account'}</button></div></div></>}{adminSection==='edition' && <><div className="admin-import panel-subsection"><div className="panel-heading"><div><div className="eyebrow"><FileSpreadsheet size={14}/> FASE 4 · NIEUWE TOP 2000</div><h3>Excel importeren</h3><p className="muted">Upload de nieuwe Top 2000 als .xls of .xlsx. De app koppelt nummers automatisch aan de vorige editie.</p></div></div><div className="import-controls"><input type="text" value={importName} onChange={e=>setImportName(e.target.value)} aria-label="Naam van nieuwe editie" placeholder="Naam editie"/><label className="import-file-button"><Upload size={15}/> Excel kiezen<input type="file" accept=".xls,.xlsx" onChange={e=>void handleImportFile(e.target.files?.[0])}/></label></div>{importFileName && <p className="import-file-name">Bestand: {importFileName}</p>}{importMessage && <div className="notice success import-notice">{importMessage}</div>}{importError && <div className="notice error import-notice">{importError}</div>}{importProgress && <div className="notice import-notice">{importProgress}</div>}{importedTracks.length>0 && <><div className="import-summary"><span><strong>{importedTracks.length.toLocaleString('nl-NL')}</strong> nummers</span><span><strong>{importedTracks.filter(t=>t.matchStatus==='exact').length}</strong> automatisch gekoppeld</span><span><strong>{importedTracks.filter(t=>t.matchRank===null).length}</strong> zonder match</span></div><p className="muted">Controleer hieronder de onzekere koppelingen. Kies het juiste nummer uit de vorige editie, of kies “Nieuw / geen match”. Exacte overeenkomsten zijn al gekoppeld.</p><div className="import-review-list">{importedTracks.filter(t=>t.matchStatus!=='exact').map(track=><div className="import-review-row" key={track.rank}><span className="track-rank">#{track.rank}</span><div><strong>{track.title}</strong><small>{track.artist}</small></div><select value={track.matchRank ?? ''} onChange={e=>updateImportMatch(track.rank,e.target.value)}><option value="">Nieuw / geen match</option>{marketTracks.map(old=>{const usedElsewhere=importedTracks.some(other=>other.rank!==track.rank && other.matchRank===old.rank);return <option key={old.rank} value={old.rank} disabled={usedElsewhere}>#{old.rank} · {old.title} – {old.artist}{usedElsewhere?' (al gekoppeld)':''}</option>})}</select></div>)}</div><button className="primary-button import-save" onClick={()=>void saveImportedEdition()} disabled={importBusy || !importName.trim()}>{importBusy ? 'Import opslaan…' : 'Controle opslaan als concepteditie'} <ArrowUpRight size={16}/></button></>}{savedEditionId && <button className="buy-button rollover-button" disabled={adminBusy} onClick={()=>void runAnnualRollover()}>Jaarovergang uitvoeren · herwaardeer portefeuilles</button>}</div><div className="panel-subsection edition-history"><div className="eyebrow">EDITIE-ARCHIEF</div><h3>Importgeschiedenis</h3><p className="muted">Hier zie je welke Excel-lijsten zijn opgeslagen. De status ACTIEF geeft aan welke editie de jaarovergang heeft afgerond.</p>{editionHistory.length ? editionHistory.map(ed=><div className="edition-history-row" key={ed.id}><span><strong>{ed.name}</strong><small>{ed.sourceFile || 'Bronbestand niet vastgelegd'} · {ed.trackCount.toLocaleString('nl-NL')} nummers</small></span><span className={`edition-status ${ed.status==='active'?'is-active':''}`}>{ed.status==='active'?'ACTIEF':ed.status==='ready-for-review'?'KLAAR VOOR REVIEW':ed.status.toUpperCase()}</span></div>) : <p className="muted">Nog geen Excel-imports opgeslagen in Firestore.</p>}</div></>}{adminSection==='players' && <><div className="panel-heading admin-player-heading"><div><div className="eyebrow">DEELNEMERSBEHEER</div><h3>Spelers ({adminPlayers.length})</h3></div></div><div className="admin-player-list">{adminPlayers.map(p=><div className="admin-player-item" key={p.uid}><div className="admin-player-row"><div><strong>{p.displayName}</strong><small>{p.email}</small></div><span className={p.isBlocked ? 'status-blocked' : 'status-active'}>{p.isBlocked ? 'Geblokkeerd' : 'Actief'}</span><button className="sell-button" disabled={adminBusy} onClick={()=>void togglePlayerBlock(p)}>{p.isBlocked ? 'Deblokkeren' : 'Blokkeren'}</button><button className={p.isTestAccount ? 'buy-button danger-button' : 'buy-button'} disabled={adminBusy} onClick={()=>void togglePlayerTestFlag(p)}>{p.isTestAccount ? 'Testaccount verbergen' : 'Markeer als testaccount'}</button><button className="text-action" onClick={()=>void togglePlayerActivity(p.uid)}>{openPlayerUid===p.uid?'Verberg':'Transacties'}</button></div>{openPlayerUid===p.uid && <div className="admin-tx-list">{!playerTx[p.uid] ? <p className="muted">Laden…</p> : playerTx[p.uid].length===0 ? <p className="muted">Nog geen transacties.</p> : playerTx[p.uid].map(t=><div className="admin-tx-row" key={t.id}><span className={t.type==='buy'?'transaction-buy':'transaction-sell'}>{t.type==='buy'?'KOOP':'VERKOOP'}</span><div><strong>{t.title}</strong><small>{t.artist} · #{t.rank}</small></div><strong>{money(t.amount)}</strong><small>{new Date(t.at).toLocaleString('nl-NL')}</small></div>)}</div>}</div>)}</div></>}<p className="chart-disclaimer">Blokkeren voorkomt nieuwe transacties. Bestaande portfolio’s en gegevens blijven bewaard. Excel-import wordt eerst als concepteditie opgeslagen. Na controle kun je de jaarovergang uitvoeren; portefeuilles worden dan gearchiveerd en opnieuw gewaardeerd.</p></section> : <section className="market-panel panel" id="markt"><div className="market-title-row"><div><div className="eyebrow"><ShoppingCart size={14}/> DE TOP 2000-MARKT</div><h2>Koop je favorieten.</h2><p className="muted">Kies uit alle 2.000 nummers van de actieve Top 2000-editie. De prijs is gebaseerd op de oorspronkelijke notering.</p></div><div className="market-total"><strong>{holdingList.length}</strong><small>in je portfolio</small></div></div>
+  <div className="genre-tag-mapping panel-subsection"><div className="panel-heading"><div><div className="eyebrow">BULKCORRECTIES</div><h3>Alle ruwe MusicBrainz-tags</h3><p className="muted">Hier kun je zowel onbekende als al herkende MusicBrainz-tags aanpassen. Koppel een tag aan een vast genre, of negeer hem wanneer het geen bruikbare genre-aanduiding is. De correctie werkt bestaande nummers bij en geldt ook voor toekomstige indexeringen.</p></div><span className="track-count">{unmappedTagRows.length} unieke tags</span></div>
+    <label className="search-box"><Search size={16}/><input value={genreTagQuery} onChange={e=>{setGenreTagQuery(e.target.value);setGenreTagPage(0)}} placeholder="Zoek een ruwe MusicBrainz-tag…" aria-label="Zoek MusicBrainz-tags"/></label>
+    {unmappedTagRows.length>0 ? <><div className="genre-tag-list">{genreTagPageRows.map(row=>{
+      const currentValue=row.hasCustom ? (row.customGenre || '__ignore__') : (row.defaultGenre || '')
+      const choice=genreTagMappingSelections[row.key] ?? currentValue
+      const changed=choice!==currentValue
+      return <div className="genre-tag-row" key={row.key}>
+        <div><strong>{row.name}</strong><small>{row.count} {row.count===1?'nummer':'nummers'} · {row.hasCustom ? (row.customGenre ? `Eigen: ${row.customGenre}` : 'Eigen: genegeerd') : row.defaultGenre ? `Standaard: ${row.defaultGenre}` : 'Nog niet gekoppeld'}{row.examples.length?` · ${row.examples.join(' | ')}`:''}</small></div>
+        <select value={choice} onChange={e=>setGenreTagMappingSelections(current=>({...current,[row.key]:e.target.value}))} aria-label={`Kies genre voor tag ${row.name}`}>
+          <option value="">Niet toegewezen</option><option value="__ignore__">Negeer deze tag</option>
+          {CANONICAL_GENRE_GROUPS.map(group=><optgroup key={group.label} label={group.label}>{group.genres.map(genre=><option value={genre} key={genre}>{genre==='onbekend'?'Onbekend / geen passende categorie':genre}</option>)}</optgroup>)}
+        </select>
+        <div className="genre-tag-actions"><button className="sell-button" disabled={!changed || !choice || genreTagMappingBusy || genreWorkerRunning} onClick={()=>void saveGenreTagMapping(row.name,choice==='__ignore__'?'':choice)}>Opslaan</button>{row.hasCustom && <button className="text-action" disabled={genreTagMappingBusy || genreWorkerRunning} onClick={()=>void saveGenreTagMapping(row.name,null)}>Herstel standaard</button>}</div>
+      </div>
+    })}</div>{unmappedTagRows.length>60 && <div className="genre-pagination"><span>Pagina {genreTagPage+1} van {genreTagPageCount} · {unmappedTagRows.length.toLocaleString('nl-NL')} tags</span><div><button className="sell-button" disabled={genreTagPage===0} onClick={()=>setGenreTagPage(page=>Math.max(0,page-1))}>Vorige</button><button className="sell-button" disabled={genreTagPage+1>=genreTagPageCount} onClick={()=>setGenreTagPage(page=>Math.min(genreTagPageCount-1,page+1))}>Volgende</button></div></div>}</> : <p className="muted">Nog geen ruwe MusicBrainz-tags beschikbaar voor deze lijst. Records zonder ruwe tags corrigeer je per nummer of door een andere MusicBrainz-match te kiezen.</p>}
+    {genreTagMappingBusy && <div className="notice import-notice">Tagkoppeling opslaan en bestaande genre-indelingen bijwerken…</div>}
+  </div>
+  <p className="chart-disclaimer">Per nummer kun je genres aanpassen, een MusicBrainz-match opnieuw zoeken of afkeuren, en technische fouten opnieuw proberen. Een handmatige genrecorrectie wordt nooit door de automatische indexering overschreven. Eigen tagkoppelingen worden opgeslagen in Firestore en hergebruikt bij latere jaargangen.</p>
+</>}{adminSection==='export' && <>
+  <div className="panel-subsection reset-panel">
+    <div><div className="eyebrow">DATABASEBACK-UP · ALLEEN LEZEN</div><h3>Genre-index exporteren</h3>
+      <p className="muted">Download alle opgeslagen genre-indexgegevens uit Firestore in één JSON-bestand. De export bevat de genre-items, ruwe MusicBrainz-tags, handmatige correcties, eigen tagkoppelingen en de huidige indexeringswachtrij met voortgang.</p>
+      <p className="muted">Deze actie leest uitsluitend gegevens. Er wordt niets aangepast, verwijderd of opnieuw geïndexeerd.</p>
+    </div>
+    <button className="buy-button" disabled={genreExportBusy || !db || !isAdmin} onClick={()=>void exportGenreDatabase()}>{genreExportBusy ? 'Exporteren…' : 'Download JSON-export'} <Download size={15}/></button>
+  </div>
+  {genreExportMessage && <div className="notice success import-notice">{genreExportMessage}</div>}
+  {genreExportError && <div className="notice error import-notice">Export mislukt: {genreExportError}</div>}
+  <div className="panel-subsection"><strong>Wat zit er in het bestand?</strong><ul className="admin-setup-steps"><li>Genre-indeling per nummer, inclusief bron en status.</li><li>Ruwe tags en MusicBrainz-matchgegevens.</li><li>Handmatige genre-overrides.</li><li>Eigen vertalingen van ruwe MusicBrainz-tags.</li><li>Indexeringswachtrij, cursor, voortgang en eventuele fouten.</li></ul></div>
+</>}{adminSection==='maintenance' && <><div className="panel-subsection reset-panel"><div><div className="eyebrow">NIEUWE SPELRONDE</div><h3>Iedereen terug naar 10.000 punten</h3><p className="muted">Verwijdert alle posities en transacties, maar behoudt spelersaccounts en de historische Top 2000-edities.</p></div><button className="buy-button danger-button" disabled={resetBusy || adminBusy} onClick={()=>void resetAllPlayerPoints()}>{resetBusy ? 'Resetten…' : 'Reset alle spelerspunten'}</button></div><div className="panel-subsection reset-panel"><div><div className="eyebrow">TEST- EN ACCOUNTBEHEER</div><h3>Eén speler volledig resetten</h3><p className="muted">Zet één account terug naar 10.000 punten en wis alleen diens portfolio, transacties en portfoliohistorie. Login en profiel blijven behouden.</p></div><div className="admin-edition"><select value={resetTargetUid} onChange={e=>setResetTargetUid(e.target.value)} aria-label="Selecteer speler voor reset"><option value="">Selecteer speler…</option>{adminPlayers.map(p=><option key={p.uid} value={p.uid}>{p.displayName}{p.isTestAccount ? ' · testaccount' : ''}</option>)}</select><button className="buy-button danger-button" disabled={!resetTargetUid || resetBusy || adminBusy} onClick={()=>void resetSinglePlayer()}>{resetBusy ? 'Resetten…' : 'Reset account'}</button></div></div></>}{adminSection==='edition' && <><div className="admin-import panel-subsection"><div className="panel-heading"><div><div className="eyebrow"><FileSpreadsheet size={14}/> FASE 4 · NIEUWE TOP 2000</div><h3>Excel importeren</h3><p className="muted">Upload de nieuwe Top 2000 als .xls of .xlsx. De app koppelt nummers automatisch aan de vorige editie.</p></div></div><div className="import-controls"><input type="text" value={importName} onChange={e=>setImportName(e.target.value)} aria-label="Naam van nieuwe editie" placeholder="Naam editie"/><label className="import-file-button"><Upload size={15}/> Excel kiezen<input type="file" accept=".xls,.xlsx" onChange={e=>void handleImportFile(e.target.files?.[0])}/></label></div>{importFileName && <p className="import-file-name">Bestand: {importFileName}</p>}{importMessage && <div className="notice success import-notice">{importMessage}</div>}{importError && <div className="notice error import-notice">{importError}</div>}{importProgress && <div className="notice import-notice">{importProgress}</div>}{importedTracks.length>0 && <><div className="import-summary"><span><strong>{importedTracks.length.toLocaleString('nl-NL')}</strong> nummers</span><span><strong>{importedTracks.filter(t=>t.matchStatus==='exact').length}</strong> automatisch gekoppeld</span><span><strong>{importedTracks.filter(t=>t.matchRank===null).length}</strong> zonder match</span></div><p className="muted">Controleer hieronder de onzekere koppelingen. Kies het juiste nummer uit de vorige editie, of kies “Nieuw / geen match”. Exacte overeenkomsten zijn al gekoppeld.</p><div className="import-review-list">{importedTracks.filter(t=>t.matchStatus!=='exact').map(track=><div className="import-review-row" key={track.rank}><span className="track-rank">#{track.rank}</span><div><strong>{track.title}</strong><small>{track.artist}</small></div><select value={track.matchRank ?? ''} onChange={e=>updateImportMatch(track.rank,e.target.value)}><option value="">Nieuw / geen match</option>{marketTracks.map(old=>{const usedElsewhere=importedTracks.some(other=>other.rank!==track.rank && other.matchRank===old.rank);return <option key={old.rank} value={old.rank} disabled={usedElsewhere}>#{old.rank} · {old.title} – {old.artist}{usedElsewhere?' (al gekoppeld)':''}</option>})}</select></div>)}</div><button className="primary-button import-save" onClick={()=>void saveImportedEdition()} disabled={importBusy || !importName.trim()}>{importBusy ? 'Import opslaan…' : 'Controle opslaan als concepteditie'} <ArrowUpRight size={16}/></button></>}{savedEditionId && <button className="buy-button rollover-button" disabled={adminBusy} onClick={()=>void runAnnualRollover()}>Jaarovergang uitvoeren · herwaardeer portefeuilles</button>}</div><div className="panel-subsection edition-history"><div className="eyebrow">EDITIE-ARCHIEF</div><h3>Importgeschiedenis</h3><p className="muted">Hier zie je welke Excel-lijsten zijn opgeslagen. De status ACTIEF geeft aan welke editie de jaarovergang heeft afgerond.</p>{editionHistory.length ? editionHistory.map(ed=><div className="edition-history-row" key={ed.id}><span><strong>{ed.name}</strong><small>{ed.sourceFile || 'Bronbestand niet vastgelegd'} · {ed.trackCount.toLocaleString('nl-NL')} nummers</small></span><span className={`edition-status ${ed.status==='active'?'is-active':''}`}>{ed.status==='active'?'ACTIEF':ed.status==='ready-for-review'?'KLAAR VOOR REVIEW':ed.status.toUpperCase()}</span></div>) : <p className="muted">Nog geen Excel-imports opgeslagen in Firestore.</p>}</div></>}{adminSection==='players' && <><div className="panel-heading admin-player-heading"><div><div className="eyebrow">DEELNEMERSBEHEER</div><h3>Spelers ({adminPlayers.length})</h3></div></div><div className="admin-player-list">{adminPlayers.map(p=><div className="admin-player-item" key={p.uid}><div className="admin-player-row"><div><strong>{p.displayName}</strong><small>{p.email}</small></div><span className={p.isBlocked ? 'status-blocked' : 'status-active'}>{p.isBlocked ? 'Geblokkeerd' : 'Actief'}</span><button className="sell-button" disabled={adminBusy} onClick={()=>void togglePlayerBlock(p)}>{p.isBlocked ? 'Deblokkeren' : 'Blokkeren'}</button><button className={p.isTestAccount ? 'buy-button danger-button' : 'buy-button'} disabled={adminBusy} onClick={()=>void togglePlayerTestFlag(p)}>{p.isTestAccount ? 'Testaccount verbergen' : 'Markeer als testaccount'}</button><button className="text-action" onClick={()=>void togglePlayerActivity(p.uid)}>{openPlayerUid===p.uid?'Verberg':'Transacties'}</button></div>{openPlayerUid===p.uid && <div className="admin-tx-list">{!playerTx[p.uid] ? <p className="muted">Laden…</p> : playerTx[p.uid].length===0 ? <p className="muted">Nog geen transacties.</p> : playerTx[p.uid].map(t=><div className="admin-tx-row" key={t.id}><span className={t.type==='buy'?'transaction-buy':'transaction-sell'}>{t.type==='buy'?'KOOP':'VERKOOP'}</span><div><strong>{t.title}</strong><small>{t.artist} · #{t.rank}</small></div><strong>{money(t.amount)}</strong><small>{new Date(t.at).toLocaleString('nl-NL')}</small></div>)}</div>}</div>)}</div></>}<p className="chart-disclaimer">Blokkeren voorkomt nieuwe transacties. Bestaande portfolio’s en gegevens blijven bewaard. Excel-import wordt eerst als concepteditie opgeslagen. Na controle kun je de jaarovergang uitvoeren; portefeuilles worden dan gearchiveerd en opnieuw gewaardeerd.</p></section> : <section className="market-panel panel" id="markt"><div className="market-title-row"><div><div className="eyebrow"><ShoppingCart size={14}/> DE TOP 2000-MARKT</div><h2>Koop je favorieten.</h2><p className="muted">Kies uit alle 2.000 nummers van de actieve Top 2000-editie. De prijs is gebaseerd op de oorspronkelijke notering.</p></div><div className="market-total"><strong>{holdingList.length}</strong><small>in je portfolio</small></div></div>
         <div className="market-balance"><span>Beschikbaar saldo</span><strong>{money(cash)}</strong><span>{holdingList.length} nummers in bezit</span></div>
         {!gameEnabled && <div className="notice error market-message">De spelmodus staat uit. Aankopen en verkopen zijn tijdelijk uitgeschakeld.</div>}{gameEnabled && !marketOpen && <div className="notice error market-message">De markt is gesloten. Je kunt momenteel geen nummers kopen of verkopen.</div>}<div className="market-toolbar"><div className="search-box"><Search size={17}/><input aria-label="Zoek in de Top 2000" value={query} onChange={e => setQuery(e.target.value)} placeholder="Zoek op nummer, titel, artiest of jaartal…"/><span>{filteredTracks.length.toLocaleString('nl-NL')} resultaten</span>{query && <button className="clear-search" onClick={() => setQuery('')} aria-label="Zoekopdracht wissen"><X size={15}/></button>}</div><div className="market-hint">Scroll door de lijst om alle nummers te bekijken</div></div>{liveListeners.length>0 && <div className="market-live-strip"><span className="eyebrow">NU AAN HET LUISTEREN</span>{liveListeners.map(person=><span className="market-live-person" key={person.uid}><strong>{person.displayName}</strong> · {person.trackTitle} – {person.artist}</span>)}</div>}
         <div className="market-list-head"><span>NOTERING</span><span>NUMMER</span><span>PRIJS</span><span>ACTIE</span></div>

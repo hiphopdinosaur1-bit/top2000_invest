@@ -76,7 +76,7 @@ async function musicBrainzFetch(url: string): Promise<{ response: Response; payl
   const response = await fetch(url, {
     headers: {
       Accept: 'application/json',
-      'User-Agent': `Top2000Beleggingsspel/18.8.0 (https://${getDeploymentHost()})`
+      'User-Agent': `Top2000Beleggingsspel/19.0.0 (https://${getDeploymentHost()})`
     },
     signal: AbortSignal.timeout(8000)
   })
@@ -141,6 +141,15 @@ export default async function handler(req: any, res: any) {
     const targetTitle = canonicalTitle(title)
     const targetArtist = normalizeText(artist).replace(/^the\s+/, '')
     const candidates = Array.isArray(payload.recordings) ? payload.recordings : []
+    const candidateRows = candidates.map((candidate: any) => ({
+      recordingId: String(candidate.id || ''),
+      title: String(candidate.title || ''),
+      artist: getCreditStrings(candidate['artist-credit']).join(' / '),
+      matchScore: Number(candidate.score || 0),
+      firstReleaseDate: String(candidate['first-release-date'] || '')
+    })).filter((candidate: any) => candidate.recordingId && candidate.title && candidate.artist)
+      .sort((a: any, b: any) => b.matchScore - a.matchScore)
+
     const ranked = candidates.map((candidate: any) => {
       const candidateTitle = canonicalTitle(String(candidate.title || ''))
       const names = getCreditStrings(candidate['artist-credit']).map(name => normalizeText(name).replace(/^the\s+/, ''))
@@ -151,14 +160,15 @@ export default async function handler(req: any, res: any) {
     }).filter((x: any) => x.exactTitle && x.exactArtist).sort((a: any, b: any) => b.score - a.score)
 
     const match = ranked[0]
-    if (!match) return res.status(200).json({ matched: false, candidateCount: candidates.length })
+    if (!match) return res.status(200).json({ matched: false, candidateCount: candidates.length, candidates: candidateRows })
     return res.status(200).json({
       matched: true,
       recordingId: String(match.candidate.id || ''),
       matchedTitle: String(match.candidate.title || ''),
       matchedArtist: getCreditStrings(match.candidate['artist-credit']).join(' / '),
       matchScore: match.score,
-      firstReleaseDate: String(match.candidate['first-release-date'] || '')
+      firstReleaseDate: String(match.candidate['first-release-date'] || ''),
+      candidates: candidateRows
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Onbekende verbindingsfout'

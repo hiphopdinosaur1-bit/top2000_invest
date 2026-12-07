@@ -2,7 +2,19 @@
 
 Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. De app wordt gehost op Vercel, de broncode staat op GitHub en Firebase verzorgt e-mail-link-authenticatie en Firestore.
 
-## Huidige basis en v18.8.0
+## Huidige basis en v19.0.0
+
+De huidige release voegt uitgebreid genrebeheer en herstelmogelijkheden toe aan de bestaande app. Zie `BUILD-NOTES-v19.0.0.md` voor de volledige handleiding. De historische release-informatie blijft hieronder bewaard.
+
+**Nieuw in v19.0.0 – genrebeheer en indexeringsherstel:**
+- Filter de actieve editie op aandacht nodig, ontbrekende indexrecords, onbekende genres, technische fouten, geen MusicBrainz-match, lage matchscore, bron en handmatige correcties.
+- Corrigeer per nummer maximaal vier genres uit een vaste, gegroepeerde keuzelijst. Eigen keuzes worden opgeslagen als handmatige correcties en niet overschreven door toekomstige automatische indexering.
+- Zoek alternatieve MusicBrainz-opnames, bekijk artiest, titel, uitgavejaar en matchscore en vervang een foutieve opnamekoppeling. Een foute match kan ook expliciet worden afgekeurd.
+- Probeer individuele fouten opnieuw of start een herstelronde voor foutmeldingen en nummers zonder match. Een lopende/hervatbare indexeringsopdracht wordt beschermd tegen overschrijven.
+- Beheer alle ruwe MusicBrainz-tags: koppel ze aan een vast genre, negeer onbruikbare tags of herstel de standaardvertaling. Correcties worden toegepast op bestaande niet-handmatig aangepaste records en hergebruikt bij toekomstige indexering.
+- De read-only JSON-export blijft beschikbaar en bevat nu ook eigen tagkoppelingen.
+
+## Historische basis en v18.8.0
 
 De huidige app bevat multiplayer, portfolio's, groepsranglijst, beheer, Excel-import en jaarlijkse herwaardering. De oorspronkelijke 2025-lijst is de ingebouwde startdataset.
 
