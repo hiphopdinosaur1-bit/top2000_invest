@@ -759,6 +759,9 @@ export default function App() {
 
   async function saveGenreTagMapping(rawTag: string, selectedGenre: string | null) {
     if (!db || !user || !isAdmin || genreTagMappingBusy || genreWorkerRunning) return
+    // Capture the narrowed Firestore instance before entering callbacks. TypeScript
+    // does not preserve the nullable guard for `db` inside forEach closures.
+    const firestore = db
     const key = normalizeGenreText(rawTag)
     if (!key) return
     if (selectedGenre !== null && selectedGenre !== '' && !CANONICAL_GENRES.includes(selectedGenre)) { setGenreAdminError('Kies een genre uit de vaste lijst.'); return }
@@ -784,9 +787,9 @@ export default function App() {
         updatesByBucket.set(bucket,bucketUpdates)
         changed++
       }
-      const batch = writeBatch(db)
-      batch.set(doc(db,'settings','genreTagMappings'),{mappings:nextMappings,updatedAt:Date.now(),updatedBy:user.uid},{merge:true})
-      updatesByBucket.forEach((items,bucket)=>batch.set(doc(db,'genreIndexBuckets',bucket),{items,updatedAt:Date.now()},{merge:true}))
+      const batch = writeBatch(firestore)
+      batch.set(doc(firestore,'settings','genreTagMappings'),{mappings:nextMappings,updatedAt:Date.now(),updatedBy:user.uid},{merge:true})
+      updatesByBucket.forEach((items,bucket)=>batch.set(doc(firestore,'genreIndexBuckets',bucket),{items,updatedAt:Date.now()},{merge:true}))
       await batch.commit()
       setGenreTagMappings(nextMappings)
       setGenreTagMappingSelections(current => { const next = {...current}; delete next[key]; return next })
