@@ -1125,6 +1125,10 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 .private-chat-log { display:flex; flex-direction:column; gap:12px; max-height:460px; min-height:180px; overflow-y:auto; padding:14px; border:1px solid rgba(255,255,255,.09); border-radius:14px; background:rgba(0,0,0,.12); }
 .private-chat-message { max-width:min(88%,720px); align-self:flex-start; padding:10px 13px; border-radius:12px 12px 12px 3px; background:rgba(255,255,255,.07); overflow-wrap:anywhere; }
 .private-chat-message.own { align-self:flex-end; background:rgba(90,145,220,.15); border-radius:12px 12px 3px 12px; }
+.private-chat-author { display:flex; align-items:flex-start; gap:9px; }
+.private-chat-avatar { width:34px; height:34px; flex:0 0 34px; border-radius:50%; object-fit:cover; background:rgba(255,255,255,.1); }
+.private-chat-avatar-fallback { display:grid; place-items:center; font-size:13px; font-weight:700; color:var(--muted,#a9a9a9); }
+.private-chat-author-details { min-width:0; flex:1; }
 .private-chat-meta { display:flex; align-items:center; gap:9px; }
 .private-chat-meta strong { font-size:13px; }
 .private-chat-meta small { color:var(--muted,#9aa1af); font-size:11px; }

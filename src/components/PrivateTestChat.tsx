@@ -8,6 +8,7 @@ type TypingStatus = { uid:string; displayName:string; expiresAt:number }
 
 export default function PrivateTestChat({ db, uid, displayName, isAdmin }: { db:Firestore|null; uid:string; displayName:string; isAdmin:boolean }) {
   const [messages,setMessages] = useState<ChatMessage[]>([])
+  const [profilePhotos,setProfilePhotos] = useState<Record<string,string|null>>({})
   const [typing,setTyping] = useState<TypingStatus[]>([])
   const [draft,setDraft] = useState('')
   const [loading,setLoading] = useState(true)
@@ -15,6 +16,7 @@ export default function PrivateTestChat({ db, uid, displayName, isAdmin }: { db:
   const [error,setError] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
   const lastTypingWrite = useRef(0)
+  const photoListeners = useRef(new Map<string,()=>void>())
   const messageRef = db ? collection(db,'privateTestChatMessages') : null
 
   useEffect(() => {
@@ -30,6 +32,30 @@ export default function PrivateTestChat({ db, uid, displayName, isAdmin }: { db:
     },()=>setTyping([]))
     return ()=>{unsubMessages();unsubTyping();void deleteDoc(doc(db,'privateTestChatTyping',uid)).catch(()=>undefined)}
   },[db,uid])
+
+  const senderIds = [...new Set(messages.map(message=>message.uid).filter(Boolean))].sort().join('|')
+
+  // Load each sender's existing public profile once; do not copy image data into every chat message.
+  useEffect(()=>{
+    if(!db) return
+    const ids=new Set(senderIds?senderIds.split('|'):[])
+    for(const [senderId,unsubscribe] of photoListeners.current) {
+      if(!ids.has(senderId)) { unsubscribe(); photoListeners.current.delete(senderId) }
+    }
+    for(const senderId of ids) {
+      if(photoListeners.current.has(senderId)) continue
+      const unsubscribe=onSnapshot(doc(db,'publicProfiles',senderId),snap=>{
+        const photoData=snap.exists()&&typeof snap.data().photoData==='string'?snap.data().photoData as string:null
+        setProfilePhotos(previous=>({...previous,[senderId]:photoData}))
+      },()=>setProfilePhotos(previous=>({...previous,[senderId]:null})))
+      photoListeners.current.set(senderId,unsubscribe)
+    }
+  },[db,senderIds])
+
+  useEffect(()=>()=>{
+    photoListeners.current.forEach(unsubscribe=>unsubscribe())
+    photoListeners.current.clear()
+  },[db])
 
   useEffect(()=>{bottomRef.current?.scrollIntoView({behavior:'smooth',block:'end'})},[messages.length])
 
@@ -58,7 +84,7 @@ export default function PrivateTestChat({ db, uid, displayName, isAdmin }: { db:
 
   return <section className="panel private-test-chat">
     <div className="panel-heading"><div><div className="eyebrow"><MessageCircle size={14}/> AFGESCHERMDE TESTOMGEVING</div><h2>Top 2000 Café · testchat</h2><p className="muted">Alleen zichtbaar voor beheer en accounts die als testaccount zijn gemarkeerd. Deze berichten worden nooit automatisch openbaar.</p></div><span className="neutral-tag">PRIVÉTEST</span></div>
-    <div className="private-chat-log">{loading?<p className="muted">Berichten laden…</p>:messages.length?messages.map(m=><article className={`private-chat-message ${m.uid===uid?'own':''}`} key={m.id}><div className="private-chat-meta"><strong>{m.displayName}</strong><small>{m.createdAt?.toMillis?new Date(m.createdAt.toMillis()).toLocaleString('nl-NL'):'Zojuist'}</small>{isAdmin&&<button className="text-action danger-text-action" title="Verwijder bericht" onClick={()=>void deleteDoc(doc(db!,'privateTestChatMessages',m.id)).catch(e=>setError(e.message))}><Trash2 size={13}/></button>}</div><p>{m.text}</p></article>):<div className="chart-empty">Nog geen testberichten. Plaats het eerste bericht.</div>}<div ref={bottomRef}/></div>
+    <div className="private-chat-log">{loading?<p className="muted">Berichten laden…</p>:messages.length?messages.map(m=><article className={`private-chat-message ${m.uid===uid?'own':''}`} key={m.id}><div className="private-chat-author">{profilePhotos[m.uid]?<img className="private-chat-avatar" src={profilePhotos[m.uid] as string} alt={`Profielfoto van ${m.displayName}`}/>:<span className="private-chat-avatar private-chat-avatar-fallback">{m.displayName.slice(0,1).toUpperCase()}</span>}<div className="private-chat-author-details"><div className="private-chat-meta"><strong>{m.displayName}</strong><small>{m.createdAt?.toMillis?new Date(m.createdAt.toMillis()).toLocaleString('nl-NL'):'Zojuist'}</small>{isAdmin&&<button className="text-action danger-text-action" title="Verwijder bericht" onClick={()=>void deleteDoc(doc(db!,'privateTestChatMessages',m.id)).catch(e=>setError(e.message))}><Trash2 size={13}/></button>}</div><p>{m.text}</p></div></div></article>):<div className="chart-empty">Nog geen testberichten. Plaats het eerste bericht.</div>}<div ref={bottomRef}/></div>
     <div className="private-chat-typing">{typing.map(x=>x.displayName).join(', ')}{typing.length===1?' typt…':typing.length>1?' typen…':''}</div>
     <form className="private-chat-compose" onSubmit={e=>{e.preventDefault();void sendMessage()}}><input value={draft} onChange={e=>updateDraft(e.target.value)} maxLength={500} placeholder="Typ een testbericht…" aria-label="Testbericht"/><button className="buy-button" disabled={!draft.trim()||sending} aria-label="Verstuur bericht">{sending?'…':<Send size={16}/>}</button></form>
     <small className="muted">Maximaal 500 tekens per bericht · laatste 50 berichten live geladen</small>
