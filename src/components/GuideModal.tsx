@@ -118,18 +118,17 @@ export default function GuideModal({ step, preview = false, onClose, onBack, onN
       </div>
       <div className="guide-progress"><span style={{ width: `${((step + 1) / pages.length) * 100}%` }}/></div>
       <div className="guide-page-count">Onderdeel {step + 1} van {pages.length}{preview ? ' · beheerderstest' : ''}</div>
-      <h2>{page.title}</h2>
-      <p className="muted guide-intro">{page.intro}</p>
-      {page.tab !== 'final' && <div className="guide-steps">{page.bullets.map((bullet, index) => <div key={`${step}-${index}`}><b>{String(index + 1).padStart(2, '0')}</b><span><strong>{bullet}</strong></span></div>)}</div>}
-      {page.rule && <div className="guide-example"><strong>Onthoud dit</strong><span>{page.rule}</span></div>}
-      {page.tab !== 'final' && <div className="guide-example guide-practice"><strong>{page.tryTitle}</strong><span>{page.tryText}</span><small>Je bevindt je nu op dit scherm. Kijk rond en probeer functies gerust uit; de rondleiding blijft open.</small></div>}
-      {page.tab === 'final' && <div className="guide-quiz-end"><img src="/top2000-logo.png" alt="Top 2000 Beleggingsspel"/><div className="guide-quiz-end-copy"><strong>Vanaf week 1: wekelijkse quizopdrachten</strong><p>In de toekomst kun je met wekelijkse Top 2000-quizopdrachten extra spelkapitaal verdienen. De precieze regels en beloningen maken we later bekend.</p><p>De quiz haalt vragen uit een grote vragenbank. We verdelen die zo slim mogelijk, zodat de kans klein is dat jij dezelfde vragen krijgt als andere spelers.</p><strong>Kom dus regelmatig terug.</strong></div></div>}
-      {page.tab === 'final' && <div className="guide-example guide-chat-help"><strong>Praat mee in het Top 2000 Café</strong><span>Linksonder op de website vind je de interne groepschat. Stel vragen, deel opmerkingen en lees mee met andere spelers. Berichten en belangrijke mededelingen zijn zichtbaar voor iedereen die meespeelt.</span><div className="guide-chat-signals"><span><i className="guide-chat-dot guide-chat-dot-normal"/> Blauw pulserend bolletje: de chat is beschikbaar.</span><span><i className="guide-chat-dot guide-chat-dot-important"/> Oranje pulserend bolletje: de nieuwste chatboodschap is door de beheerder als belangrijke mededeling gemarkeerd.</span><span><i className="guide-chat-dot guide-chat-dot-unread"/> Rood bolletje: er staat een ongelezen chatbericht voor je klaar.</span></div></div>}
-      {finalPage && <>
-        <div className="guide-example guide-finish-help"><strong>Later nog eens uitleg nodig?</strong><span>Na afloop kun je de rondleiding altijd opnieuw openen via het vraagteken (?) rechtsboven.</span></div>
-
-      </>}
-      {page.tab === 'final' && <div className="guide-example guide-contact-help"><strong>Vragen, ideeën of iets gevonden dat niet goed werkt?</strong><span>Laat het weten via <a href="mailto:roykienhuis@hotmail.com">roykienhuis@hotmail.com</a>. Ook verzoeken om nummers, functies of andere onderdelen toe te voegen zijn welkom.</span></div>}
+      <div className="guide-tour-content">
+        <h2>{page.title}</h2>
+        <p className="muted guide-intro">{page.intro}</p>
+        {page.tab !== 'final' && <div className="guide-steps">{page.bullets.map((bullet, index) => <div key={`${step}-${index}`}><b>{String(index + 1).padStart(2, '0')}</b><span><strong>{bullet}</strong></span></div>)}</div>}
+        {page.rule && <div className="guide-example"><strong>Onthoud dit</strong><span>{page.rule}</span></div>}
+        {page.tab !== 'final' && <div className="guide-example guide-practice"><strong>{page.tryTitle}</strong><span>{page.tryText}</span><small>Je bevindt je nu op dit scherm. Kijk rond en probeer functies gerust uit; de rondleiding blijft open.</small></div>}
+        {page.tab === 'final' && <div className="guide-quiz-end"><img src="/top2000-logo.png" alt="Top 2000 Beleggingsspel"/><div className="guide-quiz-end-copy"><strong>Vanaf week 1: wekelijkse quizopdrachten</strong><p>In de toekomst kun je met wekelijkse Top 2000-quizopdrachten extra spelkapitaal verdienen. De precieze regels en beloningen maken we later bekend.</p><p>De quiz haalt vragen uit een grote vragenbank. We verdelen die zo slim mogelijk, zodat de kans klein is dat jij dezelfde vragen krijgt als andere spelers.</p><strong>Kom dus regelmatig terug.</strong></div></div>}
+        {page.tab === 'final' && <div className="guide-example guide-chat-help"><strong>Praat mee in het Top 2000 Café</strong><span>Linksonder op de website vind je de interne groepschat. Stel vragen, deel opmerkingen en lees mee met andere spelers. Berichten en belangrijke mededelingen zijn zichtbaar voor iedereen die meespeelt.</span><div className="guide-chat-signals"><span><i className="guide-chat-dot guide-chat-dot-normal"/> Blauw pulserend bolletje: de chat is beschikbaar.</span><span><i className="guide-chat-dot guide-chat-dot-important"/> Oranje pulserend bolletje: de nieuwste chatboodschap is door de beheerder als belangrijke mededeling gemarkeerd.</span><span><i className="guide-chat-dot guide-chat-dot-unread"/> Rood bolletje: er staat een ongelezen chatbericht voor je klaar.</span></div></div>}
+        {finalPage && <div className="guide-example guide-finish-help"><strong>Later nog eens uitleg nodig?</strong><span>Na afloop kun je de rondleiding altijd opnieuw openen via het vraagteken (?) rechtsboven.</span></div>}
+        {page.tab === 'final' && <div className="guide-example guide-contact-help"><strong>Vragen, ideeën of iets gevonden dat niet goed werkt?</strong><span>Laat het weten via <a href="mailto:roykienhuis@hotmail.com">roykienhuis@hotmail.com</a>. Ook verzoeken om nummers, functies of andere onderdelen toe te voegen zijn welkom.</span></div>}
+      </div>
       <div className="guide-footer">
         <button className="sell-button" onClick={onBack} disabled={step === 0}><ArrowLeft size={15}/> Vorige</button>
         {finalPage

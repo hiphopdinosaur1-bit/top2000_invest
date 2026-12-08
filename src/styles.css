@@ -1189,7 +1189,23 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 .community-chat-compose button{min-width:43px;display:grid;place-items:center}
 .community-chat-footer{padding:0 14px 10px;color:#888391;font-size:9px}
 @keyframes community-chat-pulse{0%{box-shadow:0 0 0 0 currentColor}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
-@media(max-width:600px){.community-chat-launcher{left:10px;bottom:10px;min-height:54px;padding:6px 10px 6px 7px;gap:7px}.community-chat-launcher>img{width:39px;height:35px}.community-chat-launcher-copy strong{font-size:10px}.community-chat-launcher-copy small{font-size:9px}.community-chat-popup{left:8px;bottom:74px;width:calc(100vw - 16px);height:min(560px,calc(100vh - 92px))}}
+@media(max-width:600px){
+  /* Telefoon: chatlauncher als smalle tab aan de schermrand, zonder tekstblok. */
+  .community-chat-launcher{left:0;bottom:calc(104px + env(safe-area-inset-bottom));width:43px;min-height:54px;height:58px;padding:5px 4px;gap:0;justify-content:center;border-radius:0 13px 13px 0;border-left:0;background:linear-gradient(145deg,#24212d,#111117);box-shadow:0 5px 22px #000b}
+  .community-chat-launcher:hover{transform:none}
+  .community-chat-launcher>img{width:32px;height:34px}
+  .community-chat-launcher-copy{display:none}
+  .community-chat-status-dot{position:absolute;right:5px;bottom:5px;width:8px;height:8px}
+  .community-chat-unread-dot{right:3px;top:3px;width:9px;height:9px}
+  .community-chat-popup{left:6px;bottom:calc(76px + env(safe-area-inset-bottom));width:calc(100vw - 12px);height:min(620px,calc(100dvh - 100px - env(safe-area-inset-bottom)));max-height:calc(100dvh - 100px - env(safe-area-inset-bottom));border-radius:16px}
+  .community-chat-log{padding:10px;gap:9px}
+  .community-chat-message{padding:8px;gap:8px}
+  .community-chat-message-content p{font-size:13px;line-height:1.5}
+  .community-chat-compose{padding:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  .community-chat-compose input{font-size:16px;min-height:42px}
+  .community-chat-compose button{min-width:44px;min-height:42px}
+}
+
 .community-chat-load-older{align-self:center;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(255,255,255,.06);color:#c9c3cf;padding:6px 12px;font-size:10px;cursor:pointer}
 .community-chat-load-older:disabled{opacity:.55;cursor:wait}
 
@@ -1200,3 +1216,33 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 .guide-chat-dot-normal{background:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.14)}
 .guide-chat-dot-important{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.14)}
 .guide-chat-dot-unread{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.14)}
+
+/* v21.7.9 — telefoonoptimalisatie: chat aan de rand en tutorial als leesbare bottom sheet. */
+@media(max-width:600px){
+  .guide-tour-card{left:6px;right:6px;bottom:calc(6px + env(safe-area-inset-bottom));width:auto;max-height:min(80dvh,760px);height:auto;padding:12px 13px 10px;display:flex;flex-direction:column;overflow:hidden;border-radius:17px}
+  .guide-tour-topline{flex:0 0 auto;min-height:28px}
+  .guide-tour-topline .eyebrow{font-size:9px;letter-spacing:.04em}
+  .guide-progress{flex:0 0 auto;margin-top:8px}
+  .guide-page-count{flex:0 0 auto;margin-top:6px;font-size:9px}
+  .guide-tour-content{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 1px 8px}
+  .guide-tour-card h2{font-size:20px;line-height:1.14;margin:9px 0 6px}
+  .guide-tour-card .guide-intro{font-size:12px;line-height:1.5;margin-bottom:9px}
+  .guide-tour-card .guide-steps{gap:6px;margin:9px 0}
+  .guide-tour-card .guide-steps>div{padding:8px 8px;gap:8px;align-items:flex-start}
+  .guide-tour-card .guide-steps b{font-size:10px;min-width:19px}
+  .guide-tour-card .guide-steps strong{font-size:11px;line-height:1.45}
+  .guide-tour-card .guide-example{margin:8px 0;padding:9px 10px}
+  .guide-tour-card .guide-example strong{font-size:11px}
+  .guide-tour-card .guide-example span{font-size:11px;line-height:1.5}
+  .guide-tour-card .guide-example small{font-size:10px;line-height:1.45}
+  .guide-tour-card .guide-footer{flex:0 0 auto;position:relative;display:flex;flex-wrap:nowrap;gap:8px;padding:9px 0 calc(2px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(23,21,29,.92),#17151d 35%);border-top:1px solid rgba(255,255,255,.08)}
+  .guide-tour-card .guide-footer button{min-height:42px;font-size:11px}
+  .guide-tour-card .guide-footer .guide-start{min-width:0;flex:1}
+  .guide-quiz-end{gap:8px;margin:10px 0;padding:11px}
+  .guide-quiz-end img{width:92px;max-height:60px}
+  .guide-quiz-end-copy{gap:6px}
+  .guide-quiz-end-copy strong{font-size:11px}
+  .guide-quiz-end-copy p{font-size:10px;line-height:1.45}
+  .guide-chat-signals{gap:6px;margin-top:8px}
+  .guide-chat-signals>span{font-size:10px;line-height:1.4}
+}

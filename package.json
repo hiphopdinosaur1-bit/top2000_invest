@@ -1,7 +1,7 @@
 {
   "name": "top2000-beleggingsspel",
   "private": true,
-  "version": "21.7.7",
+  "version": "21.7.9",
   "type": "module",
   "scripts": {
     "dev": "vite",
