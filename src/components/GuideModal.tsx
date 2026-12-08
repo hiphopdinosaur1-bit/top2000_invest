@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowRight, CircleHelp, X, Disc3, TrendingUp, CalendarDays, Music2, Wallet, ShoppingCart, Users, ClipboardList, Trophy } from 'lucide-react'
+import { useEffect } from 'react'
+import { ArrowLeft, ArrowRight, CircleHelp, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 
 export type GuideTab = 'overview' | 'market' | 'collection' | 'forecast' | 'wildcard' | 'badges' | 'players' | 'history'
@@ -10,7 +11,6 @@ type Props = {
   onBack: () => void
   onNext: () => void
   onFinish: () => void
-  onTryStep: (tab: GuideTab) => void
 }
 
 const pages: Array<{
@@ -69,32 +69,59 @@ const pages: Array<{
   }
 ]
 
-export default function GuideModal({ step, preview = false, onClose, onBack, onNext, onFinish, onTryStep }: Props) {
+const focusSelectors: Record<GuideTab, string> = {
+  overview: '.stats-grid',
+  market: '.market-panel',
+  collection: '.collection-panel',
+  forecast: '.forecast-panel',
+  wildcard: '.wildcard-panel',
+  badges: '.badges-panel',
+  players: '.players-panel',
+  history: '.players-panel'
+}
+
+export default function GuideModal({ step, preview = false, onClose, onBack, onNext, onFinish }: Props) {
   const page = pages[Math.max(0, Math.min(pages.length - 1, step))]
   const finalPage = step >= pages.length - 1
-  const VisualIcon = [Wallet, ShoppingCart, Disc3, TrendingUp, CalendarDays, Trophy, Users, ClipboardList][step] || Music2
-  return createPortal(<div className="modal-backdrop guide-backdrop" role="presentation" onClick={onClose}>
-    <section className="player-modal guide-modal panel guide-multi-modal" role="dialog" aria-modal="true" aria-label="Rondleiding door het Top 2000 Beleggingsspel" onClick={event => event.stopPropagation()}>
-      <button className="modal-close icon-button" onClick={onClose} aria-label="Sluiten"><X size={18}/></button>
-      <div className="eyebrow"><CircleHelp size={14}/> {page.eyebrow}</div>
-      <div className="guide-progress"><span style={{ width: `${((step + 1) / pages.length) * 100}%` }}/></div>
-      <div className="guide-page-count">{step + 1} / {pages.length}{preview ? ' · beheerderstest' : ''}</div>
-      <div className={`guide-visual guide-visual-${page.visual}`} aria-hidden="true">
-        <div className="guide-visual-disc"><VisualIcon size={45}/><Music2 size={20}/></div>
-        <div className="guide-visual-stat"><span>TOP 2000 SPELUITLEG</span><strong>{page.title}</strong><small>Stap {step + 1} · {pages.length}</small></div>
+
+  useEffect(() => {
+    let target: Element | null = null
+    let frame = 0
+    const focus = () => {
+      target = document.querySelector(focusSelectors[page.tab])
+      if (!target) return
+      target.classList.add('guide-focus-target')
+      const rect = target.getBoundingClientRect()
+      if (rect.top < 90 || rect.bottom > window.innerHeight - 170) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }
+    frame = window.requestAnimationFrame(focus)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      target?.classList.remove('guide-focus-target')
+    }
+  }, [page.tab, step])
+
+  return createPortal(<div className="guide-tour-layer" role="region" aria-label="Interactieve rondleiding">
+    <section className="guide-tour-card panel" role="dialog" aria-modal="false" aria-live="polite" aria-label={`Rondleiding: ${page.title}`}>
+      <div className="guide-tour-topline">
+        <span className="eyebrow"><CircleHelp size={14}/> {page.eyebrow}</span>
+        <button className="icon-button" onClick={onClose} aria-label="Rondleiding stoppen"><X size={17}/></button>
       </div>
+      <div className="guide-progress"><span style={{ width: `${((step + 1) / pages.length) * 100}%` }}/></div>
+      <div className="guide-page-count">Onderdeel {step + 1} van {pages.length}{preview ? ' · beheerderstest' : ''}</div>
       <h2>{page.title}</h2>
       <p className="muted guide-intro">{page.intro}</p>
       <div className="guide-steps">{page.bullets.map((bullet, index) => <div key={`${step}-${index}`}><b>{String(index + 1).padStart(2, '0')}</b><span><strong>{bullet}</strong></span></div>)}</div>
       {page.rule && <div className="guide-example"><strong>Onthoud dit</strong><span>{page.rule}</span></div>}
-      <div className="guide-example guide-practice"><strong>{page.tryTitle}</strong><span>{page.tryText}</span><small>Klik op ‘Probeer dit scherm’ om de uitleg tijdelijk te sluiten. Je kunt via het vraagteken bovenin verdergaan vanaf deze stap.</small></div>
-      {finalPage && <div className="guide-example guide-finish-help"><strong>Later nog eens uitleg nodig?</strong><span>Je vindt de volledige rondleiding altijd terug via het vraagteken (?) rechtsboven in de website. Klik daarop om de uitleg opnieuw te openen.</span></div>}
+      <div className="guide-example guide-practice"><strong>{page.tryTitle}</strong><span>{page.tryText}</span><small>Je bevindt je nu op dit scherm. Kijk rond en probeer functies gerust uit; de rondleiding blijft open.</small></div>
+      {finalPage && <div className="guide-example guide-finish-help"><strong>Later nog eens uitleg nodig?</strong><span>Na afloop kun je de rondleiding altijd opnieuw openen via het vraagteken (?) rechtsboven.</span></div>}
       <div className="guide-footer">
         <button className="sell-button" onClick={onBack} disabled={step === 0}><ArrowLeft size={15}/> Vorige</button>
-        <button className="sell-button guide-try-button" onClick={() => onTryStep(page.tab)}>Probeer dit scherm</button>
         {finalPage
           ? <button className="primary-button guide-start" onClick={onFinish}>{preview ? 'Test afronden' : 'Rondleiding afronden'} <ArrowRight size={16}/></button>
-          : <button className="primary-button guide-start" onClick={onNext}>Volgende scherm <ArrowRight size={16}/></button>}
+          : <button className="primary-button guide-start" onClick={onNext}>Volgende onderdeel <ArrowRight size={16}/></button>}
       </div>
     </section>
   </div>, document.body)

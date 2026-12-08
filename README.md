@@ -33,4 +33,4 @@ npm run build
 - Buiten december en januari levert verkoop 90% van de oorspronkelijke aankoopprijs op. In december en januari levert verkoop de volledige actuele positiewaarde op, zonder transactiekosten.
 - Bij de jaarovergang blijven saldo en gekochte nummers behouden. De nieuwe notering bepaalt de nieuwe waarde; een nummer dat uit de lijst verdwijnt wordt €0 waard. Er wordt geen nieuw startkapitaal uitgekeerd.
 
-De interactieve spelrondleiding in de app behandelt de schermen en spelregels uitgebreider.
+De interactieve contextuele spelrondleiding navigeert spelers stap voor stap door de echte schermen, markeert het onderdeel dat wordt uitgelegd en blijft open terwijl spelers functies uitproberen. Na afloop kunnen spelers zelfstandig verder.
