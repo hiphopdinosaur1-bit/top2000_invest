@@ -1,4 +1,4 @@
-import { createSign } from 'node:crypto'
+import { createSign, randomInt } from 'node:crypto'
 
 type JsonMap = Record<string, any>
 const ROOT = 'https://firestore.googleapis.com/v1'
@@ -58,25 +58,48 @@ async function commit(project:string,token:string,writes:JsonMap[]):Promise<void
 }
 function localDate(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
 function isoWeek(dateText:string){const d=new Date(`${dateText}T12:00:00Z`); const day=(d.getUTCDay()+6)%7; d.setUTCDate(d.getUTCDate()-day+3); const first=new Date(Date.UTC(d.getUTCFullYear(),0,4)); const firstDay=(first.getUTCDay()+6)%7; first.setUTCDate(first.getUTCDate()-firstDay+3); const week=1+Math.round((d.getTime()-first.getTime())/(7*86400000)); return `${d.getUTCFullYear()}-W${String(week).padStart(2,'0')}`}
-function hash(value:string){let h=2166136261;for(let i=0;i<value.length;i++){h^=value.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
 
-async function getWeeklyQuestion(project:string,token:string,week:string):Promise<{id:string;data:JsonMap}|null>{
-  const weekPath=`quizWeeks/${week}`
-  let weekDoc=await readDoc(project,token,weekPath)
-  if(!weekDoc){
-    const approved=await listQuestions(project,token,true)
-    const eligible=approved.filter(q=>['Permanent','Altijd','Editiehistorie',''].includes(String(q.data.editionScope||'Permanent')))
-    if(!eligible.length)return null
-    const chosen=eligible[hash(week)%eligible.length]
-    try{await commit(project,token,[{update:{name:documentName(project,weekPath),fields:encodeFields({questionId:chosen.id,questionData:chosen.data,createdAt:Date.now(),week})},currentDocument:{exists:false}}])}catch{weekDoc=await readDoc(project,token,weekPath)}
-    if(!weekDoc)weekDoc=await readDoc(project,token,weekPath)
-  }
-  if(!weekDoc?.data?.questionId)return null
-  if(weekDoc.data.questionData&&typeof weekDoc.data.questionData==='object')return {id:String(weekDoc.data.questionId),data:weekDoc.data.questionData as JsonMap}
-  const all=await listQuestions(project,token,false)
-  return all.find(q=>q.id===String(weekDoc!.data.questionId))||null
+function shuffled<T>(items:T[]):T[]{
+  const result=[...items]
+  for(let i=result.length-1;i>0;i--){const j=randomInt(i+1);[result[i],result[j]]=[result[j],result[i]]}
+  return result
 }
-function profileDefaults(data:JsonMap={}){return {points:Number(data.points||0),returnStreak:Number(data.returnStreak||0),correctStreak:Number(data.correctStreak||0),lastActiveDate:String(data.lastActiveDate||''),lastAnswerWeek:String(data.lastAnswerWeek||''),purchasedSlots:Number(data.purchasedSlots||0),weeklyCorrect:Number(data.weeklyCorrect||0),weeklyKey:String(data.weeklyKey||'')}}
+async function getWeeklyQuestion(project:string,token:string,week:string,uid:string,profile:JsonMap):Promise<{id:string;data:JsonMap}|null>{
+  const assignmentPath=`quizAssignments/${uid}_${week}`
+  let assignment=await readDoc(project,token,assignmentPath)
+  if(assignment?.data?.questionId&&assignment.data.questionData&&typeof assignment.data.questionData==='object')return {id:String(assignment.data.questionId),data:assignment.data.questionData as JsonMap}
+  const approved=await listQuestions(project,token,true)
+  const eligible=approved.filter(q=>['Permanent','Altijd','Editiehistorie',''].includes(String(q.data.editionScope||'Permanent')))
+  if(!eligible.length)return null
+  const recent=new Set(Array.isArray(profile.recentQuestionIds)?profile.recentQuestionIds.map(String):[])
+  const unseen=eligible.filter(q=>!recent.has(q.id))
+  const pool=shuffled(unseen.length?unseen:eligible)
+  // Claim a question for this player and week. The create-only claim makes weekly
+  // assignments unique across players while enough approved questions remain.
+  for(const candidate of pool){
+    const claimPath=`quizQuestionClaims/${week}_${candidate.id}`
+    const questionData={...candidate.data,options:shuffled(Array.isArray(candidate.data.options)?candidate.data.options:[])}
+    try{
+      await commit(project,token,[
+        {update:{name:documentName(project,assignmentPath),fields:encodeFields({uid,week,questionId:candidate.id,questionData,createdAt:Date.now()})},currentDocument:{exists:false}},
+        {update:{name:documentName(project,claimPath),fields:encodeFields({uid,week,questionId:candidate.id,claimedAt:Date.now()})},currentDocument:{exists:false}},
+      ])
+      return {id:candidate.id,data:questionData}
+    }catch{
+      assignment=await readDoc(project,token,assignmentPath)
+      if(assignment?.data?.questionId&&assignment.data.questionData&&typeof assignment.data.questionData==='object')return {id:String(assignment.data.questionId),data:assignment.data.questionData as JsonMap}
+      // A claim already exists for another player; try the next random candidate.
+    }
+  }
+  // If the pool is smaller than the player count, retain a usable quiz rather than
+  // blocking everyone. Recent questions are still avoided per player where possible.
+  const fallback=pool[0]||eligible[randomInt(eligible.length)]
+  const questionData={...fallback.data,options:shuffled(Array.isArray(fallback.data.options)?fallback.data.options:[])}
+  try{await commit(project,token,[{update:{name:documentName(project,assignmentPath),fields:encodeFields({uid,week,questionId:fallback.id,questionData,createdAt:Date.now(),reusedBecausePoolWasExhausted:true})},currentDocument:{exists:false}}])}catch{assignment=await readDoc(project,token,assignmentPath)}
+  assignment=assignment||await readDoc(project,token,assignmentPath)
+  return assignment?.data?.questionId&&assignment.data.questionData?{id:String(assignment.data.questionId),data:assignment.data.questionData as JsonMap}:null
+}
+function profileDefaults(data:JsonMap={}){return {points:Number(data.points||0),returnStreak:Number(data.returnStreak||0),correctStreak:Number(data.correctStreak||0),lastActiveDate:String(data.lastActiveDate||''),lastAnswerWeek:String(data.lastAnswerWeek||''),purchasedSlots:Number(data.purchasedSlots||0),weeklyCorrect:Number(data.weeklyCorrect||0),weeklyKey:String(data.weeklyKey||''),recentQuestionIds:Array.isArray(data.recentQuestionIds)?data.recentQuestionIds.map(String):[]}}
 async function authenticate(req:any):Promise<{uid:string;project:string;serviceToken:string}>{
   const auth=String(req.headers?.authorization||''),match=auth.match(/^Bearer\s+(.+)$/i),uid=String(req.headers?.['x-user-id']||'').trim()
   const project=String(process.env.VITE_FIREBASE_PROJECT_ID||'').trim(),apiKey=String(process.env.VITE_FIREBASE_API_KEY||'').trim(),raw=String(process.env.FIREBASE_SERVICE_ACCOUNT_JSON||'')
@@ -96,12 +119,13 @@ export default async function handler(req:any,res:any){
   try{
     const {uid,project,serviceToken}=await authenticate(req)
     const today=localDate(),week=isoWeek(today),profilePath=`quizProfiles/${uid}`
-    const [player,current]=await Promise.all([readDoc(project,serviceToken,`players/${uid}`),readDoc(project,serviceToken,profilePath)])
+    const [player,current,gameSettings]=await Promise.all([readDoc(project,serviceToken,`players/${uid}`),readDoc(project,serviceToken,profilePath),readDoc(project,serviceToken,'settings/game')])
+    if(gameSettings?.data?.quizEnabled!==true)throw new Error('De Top 2000 Quiz is momenteel uitgeschakeld.')
     if(player?.data?.isBlocked===true)throw new Error('Dit account is geblokkeerd voor het spel.')
     const profile=profileDefaults(current?.data)
     const action=String(req.method==='GET'?req.query?.action||'challenge':req.body?.action||'')
     if(req.method==='GET'&&action==='challenge'){
-      const [chosen,attempt]=await Promise.all([getWeeklyQuestion(project,serviceToken,week),readDoc(project,serviceToken,`quizAttempts/${uid}_${week}`)])
+      const [chosen,attempt]=await Promise.all([getWeeklyQuestion(project,serviceToken,week,uid,profile),readDoc(project,serviceToken,`quizAttempts/${uid}_${week}`)])
       if(!chosen)return res.status(200).json({profile,week,question:null,message:'Er zijn nog geen goedgekeurde algemene quizvragen beschikbaar.'})
       const {correctAnswer,...safe}=chosen.data
       return res.status(200).json({profile,week,question:{id:chosen.id,...safe},answered:Boolean(attempt),result:attempt?.data||null})
@@ -121,12 +145,12 @@ export default async function handler(req:any,res:any){
       const questionId=String(req.body?.questionId||''),answer=String(req.body?.answer||'')
       if(!questionId||answer.length>300)return res.status(400).json({error:'Ongeldig antwoord.'})
       const attemptPath=`quizAttempts/${uid}_${week}`
-      const [chosen,priorAttempt]=await Promise.all([getWeeklyQuestion(project,serviceToken,week),readDoc(project,serviceToken,attemptPath)])
+      const [chosen,priorAttempt]=await Promise.all([getWeeklyQuestion(project,serviceToken,week,uid,profile),readDoc(project,serviceToken,attemptPath)])
       if(!chosen||chosen.id!==questionId)return res.status(400).json({error:'Deze weekvraag is niet meer geldig.'})
       if(priorAttempt)return res.status(409).json({error:'Je hebt deze weekvraag al beantwoord.'})
       const correct=answer===String(chosen.data.correctAnswer),streak=correct?profile.correctStreak+1:0
       const base=correct?10+Math.min(streak*2,20)+10:0
-      const next={...profile,points:profile.points+base,correctStreak:streak,lastAnswerWeek:week,weeklyCorrect:correct?1:0,weeklyKey:week}
+      const next={...profile,points:profile.points+base,correctStreak:streak,lastAnswerWeek:week,weeklyCorrect:correct?1:0,weeklyKey:week,recentQuestionIds:[...profile.recentQuestionIds.filter((id:string)=>id!==questionId),questionId].slice(-60)}
       const attempt={uid,week,questionId,answer,correct,correctAnswer:String(chosen.data.correctAnswer),explanation:String(chosen.data.explanation||''),pointsAwarded:base,answeredAt:Date.now()}
       const writes=[{update:{name:documentName(project,profilePath),fields:encodeFields(next)},currentDocument:current?.updateTime?{updateTime:current.updateTime}:{exists:false}},{update:{name:documentName(project,attemptPath),fields:encodeFields(attempt)},currentDocument:{exists:false}}]
       await commit(project,serviceToken,writes)

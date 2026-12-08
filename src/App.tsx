@@ -37,7 +37,9 @@ export default function App() {
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null)
   const [quizPurchasedSlots, setQuizPurchasedSlots] = useState(0)
   const [quizOpen, setQuizOpen] = useState(false)
+  const [quizEnabled, setQuizEnabled] = useState(false)
   const [quizCheckinAwarded, setQuizCheckinAwarded] = useState(0)
+  const [quizInitialProfile, setQuizInitialProfile] = useState<{points:number;returnStreak:number;correctStreak:number;purchasedSlots:number}|null>(null)
   const [portfolioHistory, setPortfolioHistory] = useState<Array<{id:string;name:string;value:number;at:number;cash:number;holdings:Holding[];transactionCount:number;archiveVersion:number}>>([])
   const [selectedArchiveEdition, setSelectedArchiveEdition] = useState('')
   const [loading, setLoading] = useState(true)
@@ -208,6 +210,7 @@ export default function App() {
       setQuizPurchasedSlots(0)
       setQuizOpen(false)
       setQuizCheckinAwarded(0)
+      setQuizInitialProfile(null)
       setUser(currentUser)
       setProfile(null)
       setPortfolio(null)
@@ -216,7 +219,6 @@ export default function App() {
       if (currentUser) {
         void getDoc(doc(firestore, 'admins', currentUser.uid)).then(s => setIsAdmin(s.exists() && s.data().enabled === true)).catch(e => setError(errorMessage(e)))
         void ensurePlayerProfile(currentUser).catch((e) => setError(errorMessage(e)))
-        void currentUser.getIdToken().then(token => fetch('/api/quiz',{method:'POST',headers:{Authorization:`Bearer ${token}`,'x-user-id':currentUser.uid,'Content-Type':'application/json'},body:JSON.stringify({action:'checkin'})})).then(response=>response?.json()).then(data=>setQuizCheckinAwarded(Number(data?.awarded||0))).catch(()=>{})
         setPlayersLoading(true)
         // Groepsgegevens zijn niet realtime nodig. Eénmalig ophalen voorkomt dat iedere
         // portfolio-wijziging naar iedere ingelogde speler wordt doorgestuurd.
@@ -241,7 +243,7 @@ export default function App() {
             }).catch(e => { setError(errorMessage(e)); setPlayersLoading(false) })
         }
         profileUnsubscribe = onSnapshot(doc(firestore, 'players', currentUser.uid), (snap) => {
-          if (snap.exists()) { setProfile(snap.data() as PlayerProfile); setNeedsName(false); if (!window.localStorage.getItem(`top2000-guide-v21.4.2-${currentUser.uid}`)) { setGuideStep(0); setGuidePreview(false); setShowWelcomeGuide(true) } }
+          if (snap.exists()) { setProfile(snap.data() as PlayerProfile); setNeedsName(false); if (!window.localStorage.getItem(`top2000-guide-v21.5.0-${currentUser.uid}`)) { setGuideStep(0); setGuidePreview(false); setShowWelcomeGuide(true) } }
           else { setProfile(null); setNeedsName(true) }
           setLoading(false)
         }, (e) => { setError(errorMessage(e)); setLoading(false) })
@@ -263,6 +265,13 @@ export default function App() {
     return () => { unsubscribe(); profileUnsubscribe?.(); portfolioUnsubscribe?.(); quizUnsubscribe?.() }
   }, [])
 
+  useEffect(() => {
+    if (!user || !quizEnabled) { setQuizCheckinAwarded(0); setQuizInitialProfile(null); return }
+    let cancelled = false
+    void user.getIdToken().then(token => fetch('/api/quiz',{method:'POST',headers:{Authorization:`Bearer ${token}`,'x-user-id':user.uid,'Content-Type':'application/json'},body:JSON.stringify({action:'checkin'})})).then(response=>response?.json()).then(data=>{if(!cancelled){setQuizCheckinAwarded(Number(data?.awarded||0));setQuizInitialProfile(data?.profile?{points:Number(data.profile.points||0),returnStreak:Number(data.profile.returnStreak||0),correctStreak:Number(data.profile.correctStreak||0),purchasedSlots:Number(data.profile.purchasedSlots||0)}:null)}}).catch(()=>{})
+    return () => { cancelled = true }
+  }, [user?.uid, quizEnabled])
+  useEffect(() => { if (!quizEnabled || activeTab === 'market') setQuizOpen(false) }, [quizEnabled, activeTab])
   useEffect(() => { presenceStateRef.current = { tab: activeTab, playing: playingPreview ? { track: playingPreview.track } : null, isPlaying } }, [activeTab, playingPreview, isPlaying])
   useEffect(() => { publishPresenceRef.current() }, [activeTab, playingPreview?.track.rank, isPlaying])
 
@@ -323,6 +332,7 @@ export default function App() {
       setOffSeasonThroughDecemberDay(decemberCutoff)
       setOffSeasonThroughDecemberDayDraft(String(decemberCutoff))
       setGameEnabled(data.gameEnabled !== false)
+      setQuizEnabled(data.quizEnabled === true)
       setActiveEdition(data.activeEdition || 'Top 2000 – 2025')
       setActiveEditionId(data.activeEditionId || '')
     })
@@ -1532,12 +1542,14 @@ export default function App() {
     purchasePercentOffSeason?: number
     offSeasonThroughDecemberDay?: number
     activeEdition?: string
+    quizEnabled?: boolean
   }
 
   async function saveGameSettings(next: GameSettingsUpdate) {
     if (!db || !isAdmin) return
     setAdminBusy(true); setError('')
     const nextGameEnabled = next.gameEnabled ?? gameEnabled
+    const nextQuizEnabled = next.quizEnabled ?? quizEnabled
     const nextStartupPhaseEnabled = next.startupPhaseEnabled ?? startupPhaseEnabled
     const nextSeasonOverride = next.seasonPricingOverride ?? seasonPricingOverride
     const nextPercentages: PurchasePercentages = {
@@ -1550,6 +1562,7 @@ export default function App() {
     try {
       await setDoc(doc(db, 'settings', 'game'), {
         gameEnabled: nextGameEnabled,
+        quizEnabled: nextQuizEnabled,
         startupPhaseEnabled: nextStartupPhaseEnabled,
         seasonPricingOverride: nextSeasonOverride,
         purchasePercentActive: nextPercentages.active,
@@ -1561,6 +1574,7 @@ export default function App() {
         updatedBy: user?.uid,
       }, { merge: true })
       setGameEnabled(nextGameEnabled)
+      setQuizEnabled(nextQuizEnabled)
       setStartupPhaseEnabled(nextStartupPhaseEnabled)
       setSeasonPricingOverride(nextSeasonOverride)
       setPurchasePercentages(nextPercentages)
@@ -1576,7 +1590,7 @@ export default function App() {
 
 
   function finishGuide() {
-    if (!guidePreview && user) window.localStorage.setItem(`top2000-guide-v21.4.2-${user.uid}`, 'seen')
+    if (!guidePreview && user) window.localStorage.setItem(`top2000-guide-v21.5.0-${user.uid}`, 'seen')
     setShowWelcomeGuide(false)
     setGuidePreview(false)
   }
@@ -1741,6 +1755,10 @@ export default function App() {
     <div><strong>Spel actief</strong><p className="muted">De hoofdschakelaar voor aankopen en verkopen. Staat het spel uit, dan zijn transacties voor iedereen geblokkeerd. Muziek luisteren en portfolio’s bekijken blijven mogelijk.</p></div>
     <button className={gameEnabled ? 'buy-button' : 'buy-button danger-button'} disabled={adminBusy} onClick={() => void saveGameSettings({gameEnabled:!gameEnabled})}>{gameEnabled ? 'Spel uitschakelen' : 'Spel inschakelen'}</button>
   </div>
+  <div className="admin-setting-card">
+    <div><strong>Wekelijkse Top 2000 Quiz</strong><p className="muted">De quizknop blijft voor alle spelers verborgen totdat je deze hier activeert. De quizserver vereist de Vercel-variabelen FIREBASE_SERVICE_ACCOUNT_JSON, VITE_FIREBASE_PROJECT_ID en VITE_FIREBASE_API_KEY. Activeer de quiz pas nadat deze zijn ingesteld.</p><small>{quizEnabled ? 'Quiz zichtbaar buiten de kooppagina.' : 'Quiz uitgeschakeld en geen quizverzoeken bij het inloggen.'}</small></div>
+    <button className={quizEnabled ? 'buy-button danger-button' : 'buy-button'} disabled={adminBusy} onClick={() => void saveGameSettings({quizEnabled:!quizEnabled})}>{quizEnabled ? 'Quiz uitschakelen' : 'Quiz inschakelen'}</button>
+  </div>
   <div className="admin-setting-card season-setting-card">
     <div><strong>Opstartfase actief</strong><p className="muted">Tijdens de opstartfase koopt iedereen tegen de basisprijs: 100%. Er geldt geen seizoentoeslag. Zet deze schakelaar uit wanneer de eerste fase voorbij is.</p><small>{startupPhaseEnabled ? 'Actief · alle aankopen zijn 100% van de basisprijs' : 'Uit · het ingestelde seizoenspercentage geldt'}</small></div>
     <button className={startupPhaseEnabled ? 'buy-button' : 'sell-button'} disabled={adminBusy} onClick={() => void saveGameSettings({startupPhaseEnabled:!startupPhaseEnabled})}>{startupPhaseEnabled ? 'Opstartfase beëindigen' : 'Opstartfase heropenen'}</button>
@@ -1828,7 +1846,7 @@ export default function App() {
     {genreTagMappingBusy && <div className="notice import-notice">Tagkoppeling opslaan en bestaande genre-indelingen bijwerken…</div>}
   </div>
   <p className="chart-disclaimer">Per nummer kun je genres aanpassen, een MusicBrainz-match opnieuw zoeken of afkeuren, en technische fouten opnieuw proberen. Een handmatige genrecorrectie wordt nooit door de automatische indexering overschreven. Eigen tagkoppelingen worden opgeslagen in Firestore en hergebruikt bij latere jaargangen.</p>
-</>}{adminSection==='questions' && <QuestionBankAdmin db={db} activeEdition={activeEdition} tracks={marketTracks}/>}{adminSection==='guide' && <div className="panel-subsection guide-preview-card"><div><div className="eyebrow">ONBOARDING · VERSIE 21.4.2</div><h3>Introductie bekijken</h3><p className="muted">Bekijk alle stappen van de introductie zoals een deelnemer die ziet. Dit opent alleen een voorbeeld; het verandert geen accountstatus en markeert de introductie niet als gelezen.</p></div><button className="buy-button" onClick={()=>{setGuideStep(0);setGuidePreview(true);setShowWelcomeGuide(true)}}>Preview openen <ArrowUpRight size={15}/></button><div className="panel-subsection"><strong>Inhoud van de introductie</strong><ul className="admin-setup-steps"><li>Jaargang 1 en de basis van het spel.</li><li>De limiet van 25 platen en de koopprijs.</li><li>Jaarovergang: posities en saldo blijven behouden; de nieuwe notering bepaalt de waarde.</li><li>Handelsseizoen en beheerdersoverride.</li><li>Historische prognose, wekelijkse Quiz en bronvermelding.</li></ul></div></div>}{adminSection==='export' && <>
+</>}{adminSection==='questions' && <QuestionBankAdmin db={db} activeEdition={activeEdition} tracks={marketTracks}/>}{adminSection==='guide' && <div className="panel-subsection guide-preview-card"><div><div className="eyebrow">ONBOARDING · VERSIE 21.5.0</div><h3>Introductie bekijken</h3><p className="muted">Bekijk alle stappen van de introductie zoals een deelnemer die ziet. Dit opent alleen een voorbeeld; het verandert geen accountstatus en markeert de introductie niet als gelezen.</p></div><button className="buy-button" onClick={()=>{setGuideStep(0);setGuidePreview(true);setShowWelcomeGuide(true)}}>Preview openen <ArrowUpRight size={15}/></button><div className="panel-subsection"><strong>Inhoud van de introductie</strong><ul className="admin-setup-steps"><li>Jaargang 1 en de basis van het spel.</li><li>De limiet van 25 platen en de koopprijs.</li><li>Jaarovergang: posities en saldo blijven behouden; de nieuwe notering bepaalt de waarde.</li><li>Handelsseizoen en beheerdersoverride.</li><li>Historische prognose, wekelijkse Quiz en bronvermelding.</li></ul></div></div>}{adminSection==='export' && <>
   <div className="panel-subsection reset-panel">
     <div><div className="eyebrow">DATABASEBACK-UP · ALLEEN LEZEN</div><h3>Genre-index exporteren</h3>
       <p className="muted">Download alle opgeslagen genre-indexgegevens uit Firestore in één JSON-bestand. De export bevat de genre-items, ruwe MusicBrainz-tags, handmatige correcties, eigen tagkoppelingen en de huidige indexeringswachtrij met voortgang.</p>
@@ -1859,7 +1877,7 @@ export default function App() {
       {pendingSale && <div className="modal-backdrop" role="presentation" onClick={()=>{if(sellingRank===null){setPendingSale(null);setMarketError('')}}}><section className="player-modal sale-modal panel" role="dialog" aria-modal="true" aria-label="Verkoop bevestigen" onClick={e=>e.stopPropagation()}><button className="modal-close icon-button" onClick={()=>{setPendingSale(null);setMarketError('')}} disabled={sellingRank!==null} aria-label="Sluiten"><X size={18}/></button><div className="eyebrow">PORTFOLIO · VERKOOP</div><h2>Nummer verkopen?</h2><p className="muted">Weet je zeker dat je dit nummer wilt verkopen?</p><div className="sale-confirm-track"><strong>{pendingSale.title}</strong><span>{pendingSale.artist}</span><small>{pendingSale.droppedFromEdition ? 'Niet opgenomen in de nieuwe lijst' : `Notering #${pendingSale.rank}`}</small></div><p className="muted sale-ledger-note">{pendingSale.droppedFromEdition ? 'Dit nummer staat niet meer in de nieuwe Top 2000-lijst en is daarom €0 waard.' : new Date(clockNow).getUTCMonth()===11 || new Date(clockNow).getUTCMonth()===0 ? 'In december en januari ontvang je de volledige actuele waarde van deze positie.' : 'Buiten december en januari geldt de bestaande verkoopregeling: 90% van de oorspronkelijke aankoopprijs.'}</p><div className="sale-confirm-value"><span>{pendingSale.droppedFromEdition ? 'Niet meer in de lijst · 0%' : new Date(clockNow).getUTCMonth()===11 || new Date(clockNow).getUTCMonth()===0 ? 'Actuele waarde · 100%' : 'Indicatief · 90% van oorspronkelijke aankoopprijs'}</span><strong>{money(pendingSale.droppedFromEdition ? 0 : new Date(clockNow).getUTCMonth()===11 || new Date(clockNow).getUTCMonth()===0 ? pendingSale.price : Math.floor((pendingSale.originalPurchasePrice ?? pendingSale.price) * 0.9))}</strong></div>{marketError && <div className="notice error import-notice">{marketError}</div>}<div className="sale-confirm-actions"><button className="sell-button" onClick={()=>{setPendingSale(null);setMarketError('')}} disabled={sellingRank!==null}>Annuleren</button><button className="buy-button danger-button" onClick={()=>void confirmSell()} disabled={sellingRank!==null || !marketOpen || !gameEnabled}>{sellingRank===pendingSale.rank?'Verkopen…':!gameEnabled?'Spel uit':'Bevestig verkoop'}</button></div></section></div>}
       {selectedPlayer && <div className="modal-backdrop" role="presentation" onClick={() => setSelectedPlayer(null)}><section className="player-modal panel" role="dialog" aria-modal="true" aria-label={`Portfolio van ${selectedPlayer.profile.displayName}`} onClick={e => e.stopPropagation()}><button className="modal-close icon-button" onClick={() => setSelectedPlayer(null)} aria-label="Sluiten"><X size={18}/></button><div className="player-modal-head"><Avatar profile={{displayName:selectedPlayer.profile.displayName,email:null,photoData:selectedPlayer.profile.photoData}}/><div><div className="eyebrow">PORTFOLIO VAN</div><h2>{selectedPlayer.profile.displayName}</h2></div></div><div className="stats-grid modal-stats"><div className="stat-card"><div className="stat-label">TOTAAL VERMOGEN</div><div className="stat-value">{money(selectedWealth)}</div></div><div className="stat-card"><div className="stat-label">VRIJ SALDO</div><div className="stat-value">{money(selectedPlayer.portfolio.cash)}</div></div><div className="stat-card"><div className="stat-label">POSITIES</div><div className="stat-value">{selectedHoldings.length}</div></div></div><div className="opponent-badges"><h3>Badges <span>{selectedBadgeResults.length}/100</span></h3>{selectedBadgeResults.length ? <div className="opponent-badge-list">{selectedBadgeResults.slice(0,12).map(b=><span className={`mini-achievement rarity-${b.rarity}`} key={b.id} title={`${b.name} — ${b.description}`}><i>{b.icon}</i><small>{b.name}</small></span>)}</div> : <p className="muted">Deze speler heeft nog geen badges verdiend.</p>}</div><h3>Bezit</h3>{selectedHoldings.length ? <div className="holdings-list modal-holdings">{selectedHoldings.map(h => <div className="track-row" key={h.holdingId || h.rank}><span className="track-rank">{h.droppedFromEdition ? '—' : String(h.rank).padStart(4,'0')}</span><Artwork title={h.title} artist={h.artist}/><span className="track-name"><strong>{h.title}</strong><small>{h.artist}{h.droppedFromEdition ? ' · Niet in nieuwe lijst' : ''}</small></span><span className="track-price">{money(h.price)}</span></div>)}</div> : <p className="muted">Deze speler heeft nog geen nummers gekocht.</p>}<p className="chart-disclaimer">Waarden zijn gebaseerd op aankoopprijzen. Rendement wordt zichtbaar na de jaarlijkse uitslag.</p></section></div>}
       <footer className="app-footer"><span>TOP<span className="brand-accent">2000</span> BELEGGINGSSPEL</span><a className="creator-credit" href="https://www.linkedin.com/in/roy-kienhuis-58a550224/" target="_blank" rel="noreferrer" onClick={countLinkedinClick}><img src="/roy-2025.jpg" alt="Roy Kienhuis"/><span><small>GEMAAKT DOOR</small><strong>Roy Kienhuis</strong><small>Bekijk LinkedIn-profiel ↗</small></span></a></footer>
-      {user && <><button className="quiz-fab" onClick={()=>setQuizOpen(true)} aria-label="Open Top 2000 Quiz"><img src="/top2000-logo.png" alt="Top 2000"/><span>QUIZ</span></button>{quizOpen && <QuizPanel uid={user.uid} initialAward={quizCheckinAwarded} onClose={()=>{setQuizOpen(false);setQuizCheckinAwarded(0)}}/>}</>}
+      {user && quizEnabled && activeTab !== 'market' && <><button className="quiz-fab" onClick={()=>setQuizOpen(true)} aria-label="Open Top 2000 Quiz"><img src="/top2000-logo.png" alt="Top 2000"/><span>QUIZ</span></button>{quizOpen && <QuizPanel uid={user.uid} initialAward={quizCheckinAwarded} initialProfile={quizInitialProfile} onClose={()=>{setQuizOpen(false);setQuizCheckinAwarded(0)}}/>}</>}
     </main>}
   </div>
 }
@@ -1953,7 +1971,16 @@ function Artwork({title,artist}:{title:string;artist:string}) {
     if('IntersectionObserver' in window){const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){void load();observer.disconnect()}},{rootMargin:'220px'});observer.observe(node);return()=>{active=false;observer.disconnect()}}
     void load(); return()=>{active=false}
   },[title,artist])
-  return <span className="track-artwork" ref={ref}>{url?<img src={url} alt={`${title} – ${artist}`} loading="lazy"/>:<span className="art-placeholder"><Music2 size={15}/><strong>{title}</strong><small>{artist}</small></span>}</span>
+  const handleImageError=()=>{
+    // Een URL kan in de index of browsercache staan maar later onbereikbaar blijken.
+    // Verwijder die kandidaat en toon direct dezelfde nette placeholder als bij een ontbrekende hoes.
+    setUrl('')
+    try {
+      window.localStorage.removeItem(`top2000-art-${title}-${artist}`)
+      window.localStorage.setItem(`top2000-art-v4-${title}-${artist}`,'')
+    } catch { /* opslag kan door browserinstellingen geblokkeerd zijn */ }
+  }
+  return <span className="track-artwork" ref={ref}>{url?<img src={url} alt="" aria-hidden="true" loading="lazy" decoding="async" onError={handleImageError}/>:<span className="art-placeholder"><Music2 size={15}/><strong>{title}</strong><small>{artist}</small></span>}</span>
 }
 
 function playerTone(uid:string) { const tones=['#6f9d98','#8d79a8','#b18a62','#7189ad','#9b7882','#8b9b70']; let hash=0; for(let i=0;i<uid.length;i++) hash=(hash*31+uid.charCodeAt(i))|0; return tones[Math.abs(hash)%tones.length] }

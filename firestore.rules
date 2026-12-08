@@ -218,6 +218,8 @@ service cloud.firestore {
         allow delete: if false;
       }
     }
+    // Collection-group reads require an explicit recursive match for admin inbox queries.
+    match /{path=**}/wildcards/{yearId} { allow read: if isAdmin(); }
     match /editions/{editionId} {
       allow read: if signedIn(); allow write: if isAdmin();
       match /tracks/{trackId} { allow read: if signedIn(); allow write: if isAdmin(); }
@@ -241,6 +243,8 @@ service cloud.firestore {
     // Quizvoortgang wordt uitsluitend via de server-API bijgewerkt.
     match /quizProfiles/{uid} { allow read: if isOwner(uid) || isAdmin(); allow write: if false; }
     match /quizWeeks/{weekId} { allow read, write: if isAdmin(); }
+    match /quizAssignments/{assignmentId} { allow read: if isAdmin(); allow write: if false; }
+    match /quizQuestionClaims/{claimId} { allow read: if isAdmin(); allow write: if false; }
     match /quizAttempts/{attemptId} { allow read: if isAdmin() || (signedIn() && attemptId.matches('^' + request.auth.uid + '_.*$')); allow write: if false; }
     match /quizCheckins/{checkinId} { allow read: if isAdmin() || (signedIn() && checkinId.matches('^' + request.auth.uid + '_.*$')); allow write: if false; }
     // Wildcardresultaten zijn zichtbaar voor de betreffende speler en beheer; alleen beheer kan ze vastleggen.

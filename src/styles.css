@@ -1083,3 +1083,6 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 .quiz-redeem small{font-size:9px;color:var(--muted)}
 @media(max-width:850px){.admin-tabs-organized{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-tab-group:nth-child(2){border-right:0}}
 @media(max-width:600px){.admin-tabs-organized{grid-template-columns:1fr}.admin-tab-group{border-right:0;border-bottom:1px solid var(--line);padding:7px 2px}.admin-tab-group:last-child{border-bottom:0}.archive-collection-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.quiz-fab{right:12px;bottom:12px}.quiz-panel{padding:18px}.quiz-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.wildcard-inbox-row{align-items:flex-start;flex-direction:column}}
+
+/* Quiz story introductions: editorial lead-in, separate from the actual question. */
+.quiz-story-intro{margin:12px 0 16px;padding:13px 15px;border-left:3px solid var(--accent,#c79a54);border-radius:0 10px 10px 0;background:rgba(199,154,84,.08);color:var(--muted);font-size:.94rem;line-height:1.6}

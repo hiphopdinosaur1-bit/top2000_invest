@@ -1,4 +1,5 @@
 export type QuestionSeed = {
+  intro?: string
   question: string
   options: string[]
   correctAnswer: string
@@ -118,10 +119,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kreeg de Top 2000-uurtune volgens NPO een nieuw jasje?",
     "options": [
-      "2009",
-      "2012",
+      "1999",
+      "2006",
       "2016",
-      "2020"
+      "2023"
     ],
     "correctAnswer": "2016",
     "explanation": "Volgens de NPO-FAQ is de tune in 2016 in een nieuw jasje gestoken.",
@@ -1767,10 +1768,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Wish You Were Here” van Pink Floyd voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2000",
-      "2001",
-      "2002",
-      "2003"
+      "1999",
+      "2007",
+      "2015",
+      "2000"
     ],
     "correctAnswer": "2000",
     "explanation": "In het meegeleverde historische overzicht komt “Wish You Were Here” van Pink Floyd voor het eerst voor in de editie van 2000. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -1784,10 +1785,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Nothing Else Matters” van Metallica voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2000",
+      "2007",
+      "2015",
       "2001",
-      "2002",
-      "2003"
+      "1999"
     ],
     "correctAnswer": "2001",
     "explanation": "In het meegeleverde historische overzicht komt “Nothing Else Matters” van Metallica voor het eerst voor in de editie van 2001. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -1801,10 +1802,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Eye In The Sky” van Alan Parsons Project voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2000",
-      "2001",
+      "2015",
       "2002",
-      "2003"
+      "1999",
+      "2007"
     ],
     "correctAnswer": "2002",
     "explanation": "In het meegeleverde historische overzicht komt “Eye In The Sky” van Alan Parsons Project voor het eerst voor in de editie van 2002. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -1818,10 +1819,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “One” van Metallica voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2001",
-      "2002",
       "2003",
-      "2004"
+      "1999",
+      "2007",
+      "2015"
     ],
     "correctAnswer": "2003",
     "explanation": "In het meegeleverde historische overzicht komt “One” van Metallica voor het eerst voor in de editie van 2003. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -1835,10 +1836,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Holiday In Spain” van Bløf & Counting Crows voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2002",
-      "2003",
-      "2004",
-      "2005"
+      "1999",
+      "2007",
+      "2015",
+      "2004"
     ],
     "correctAnswer": "2004",
     "explanation": "In het meegeleverde historische overzicht komt “Holiday In Spain” van Bløf & Counting Crows voor het eerst voor in de editie van 2004. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -1852,10 +1853,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Smells Like Teen Spirit” van Nirvana voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2003",
-      "2004",
+      "2007",
+      "2015",
       "2005",
-      "2006"
+      "1999"
     ],
     "correctAnswer": "2005",
     "explanation": "In het meegeleverde historische overzicht komt “Smells Like Teen Spirit” van Nirvana voor het eerst voor in de editie van 2005. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -1869,9 +1870,9 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Telegraph Road” van Dire Straits voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2004",
-      "2005",
+      "2015",
       "2006",
+      "1999",
       "2007"
     ],
     "correctAnswer": "2006",
@@ -1886,10 +1887,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Creep” van Radiohead voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2005",
-      "2006",
       "2007",
-      "2008"
+      "1999",
+      "2015",
+      "2025"
     ],
     "correctAnswer": "2007",
     "explanation": "In het meegeleverde historische overzicht komt “Creep” van Radiohead voor het eerst voor in de editie van 2007. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -1904,9 +1905,9 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
     "question": "In welk jaar kwam “Fix You” van Coldplay voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
       "2007",
-      "2008",
+      "2015",
       "2009",
-      "2010"
+      "1999"
     ],
     "correctAnswer": "2009",
     "explanation": "In het meegeleverde historische overzicht komt “Fix You” van Coldplay voor het eerst voor in de editie van 2009. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -1920,10 +1921,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Just Breathe” van Pearl Jam voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2008",
-      "2009",
+      "2015",
       "2010",
-      "2011"
+      "1999",
+      "2007"
     ],
     "correctAnswer": "2010",
     "explanation": "In het meegeleverde historische overzicht komt “Just Breathe” van Pearl Jam voor het eerst voor in de editie van 2010. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -1937,10 +1938,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Yellow” van Coldplay voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2009",
-      "2010",
       "2011",
-      "2012"
+      "1999",
+      "2007",
+      "2015"
     ],
     "correctAnswer": "2011",
     "explanation": "In het meegeleverde historische overzicht komt “Yellow” van Coldplay voor het eerst voor in de editie van 2011. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -1954,10 +1955,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “In The End” van Linkin Park voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2010",
-      "2011",
-      "2012",
-      "2013"
+      "1999",
+      "2007",
+      "2015",
+      "2012"
     ],
     "correctAnswer": "2012",
     "explanation": "In het meegeleverde historische overzicht komt “In The End” van Linkin Park voor het eerst voor in de editie van 2012. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -1971,10 +1972,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Oceaan” van Racoon voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2011",
-      "2012",
+      "2007",
+      "2015",
       "2013",
-      "2014"
+      "1999"
     ],
     "correctAnswer": "2013",
     "explanation": "In het meegeleverde historische overzicht komt “Oceaan” van Racoon voor het eerst voor in de editie van 2013. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -1988,10 +1989,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Master Of puppets” van Metallica voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2012",
-      "2013",
+      "2015",
       "2014",
-      "2015"
+      "1999",
+      "2007"
     ],
     "correctAnswer": "2014",
     "explanation": "In het meegeleverde historische overzicht komt “Master Of puppets” van Metallica voor het eerst voor in de editie van 2014. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -2005,10 +2006,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Lose Yourself” van Eminem voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2013",
-      "2014",
       "2015",
-      "2016"
+      "1999",
+      "2007",
+      "2025"
     ],
     "correctAnswer": "2015",
     "explanation": "In het meegeleverde historische overzicht komt “Lose Yourself” van Eminem voor het eerst voor in de editie van 2015. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -2022,10 +2023,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “The Sound Of Silence” van Disturbed voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2014",
+      "1999",
+      "2007",
       "2015",
-      "2016",
-      "2017"
+      "2016"
     ],
     "correctAnswer": "2016",
     "explanation": "In het meegeleverde historische overzicht komt “The Sound Of Silence” van Disturbed voor het eerst voor in de editie van 2016. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -2039,10 +2040,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Cold Little Heart” van Michael Kiwanuka voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
+      "2007",
       "2015",
-      "2016",
       "2017",
-      "2018"
+      "1999"
     ],
     "correctAnswer": "2017",
     "explanation": "In het meegeleverde historische overzicht komt “Cold Little Heart” van Michael Kiwanuka voor het eerst voor in de editie van 2017. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -2056,10 +2057,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Shallow” van Lady Gaga & Bradley Cooper voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2016",
-      "2017",
+      "2015",
       "2018",
-      "2019"
+      "1999",
+      "2007"
     ],
     "correctAnswer": "2018",
     "explanation": "In het meegeleverde historische overzicht komt “Shallow” van Lady Gaga & Bradley Cooper voor het eerst voor in de editie van 2018. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -2073,10 +2074,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Roller Coaster” van Danny Vera voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2017",
-      "2018",
       "2019",
-      "2020"
+      "1999",
+      "2007",
+      "2015"
     ],
     "correctAnswer": "2019",
     "explanation": "In het meegeleverde historische overzicht komt “Roller Coaster” van Danny Vera voor het eerst voor in de editie van 2019. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -2090,10 +2091,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Soldier On” van Di-Rect voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2018",
-      "2019",
-      "2020",
-      "2021"
+      "1999",
+      "2007",
+      "2015",
+      "2020"
     ],
     "correctAnswer": "2020",
     "explanation": "In het meegeleverde historische overzicht komt “Soldier On” van Di-Rect voor het eerst voor in de editie van 2020. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -2107,10 +2108,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Voilà” van Barbara Pravi voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2019",
-      "2020",
+      "2007",
+      "2015",
       "2021",
-      "2022"
+      "1999"
     ],
     "correctAnswer": "2021",
     "explanation": "In het meegeleverde historische overzicht komt “Voilà” van Barbara Pravi voor het eerst voor in de editie van 2021. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -2124,10 +2125,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Multicolor” van Son Mieux voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2020",
-      "2021",
+      "2015",
       "2022",
-      "2023"
+      "1999",
+      "2007"
     ],
     "correctAnswer": "2022",
     "explanation": "In het meegeleverde historische overzicht komt “Multicolor” van Son Mieux voor het eerst voor in de editie van 2022. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -2141,10 +2142,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Tonight” van Son Mieux voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2021",
-      "2022",
       "2023",
-      "2024"
+      "1999",
+      "2007",
+      "2015"
     ],
     "correctAnswer": "2023",
     "explanation": "In het meegeleverde historische overzicht komt “Tonight” van Son Mieux voor het eerst voor in de editie van 2023. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -2158,10 +2159,10 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
   {
     "question": "In welk jaar kwam “Die With A Smile” van Lady Gaga & Bruno Mars voor het eerst voor in de beschikbare Top 2000-historie (1999–2025)?",
     "options": [
-      "2022",
-      "2023",
-      "2024",
-      "2025"
+      "1999",
+      "2007",
+      "2015",
+      "2024"
     ],
     "correctAnswer": "2024",
     "explanation": "In het meegeleverde historische overzicht komt “Die With A Smile” van Lady Gaga & Bruno Mars voor het eerst voor in de editie van 2024. Dit zegt iets over de beschikbare lijstjaren, niet over het oorspronkelijke releasejaar.",
@@ -2426,5 +2427,22 @@ export const expandedQuestionSeeds: QuestionSeed[] = [
     "sourceUrl": "https://www.nporadio2.nl/top2000/statistieken",
     "status": "draft",
     "editionScope": "Editiehistorie 1999–2025"
-  }
+  },
+
+  // Rijssen, Twente en Overijssel: verhalende, lokale Top 2000-vragen.
+  {"intro": "Rijssen heeft een eigen muzikale geschiedenis. Harm Agteresch, beter bekend als Harm oet Riessen, werd er geboren en trad later op in programma’s met onder anderen Herman Brood. Die naam duikt ook op in de Top 2000.", "question": "Welk nummer van Herman Brood & His Wild Romance staat in de Top 2000 van 2025 op positie 246?", "options": ["Saturday Night", "Never Be Clever", "My Way", "Als Je Wint"], "correctAnswer": "Saturday Night", "explanation": "Saturday Night staat in de meegeleverde Top 2000-lijst van 2025 op #246. Harm Agteresch uit Rijssen trad volgens de biografische bron op in programma’s met Herman Brood.", "category": "Nummers", "difficulty": "Moeilijk", "sourceTitle": "NPO Radio 2 – Top 2000-statistieken; Streektaalzang – Harm oet Riessen", "sourceUrl": "https://www.nporadio2.nl/top2000/statistieken", "status": "draft", "editionScope": "Editiehistorie"},
+  {"intro": "Van Rijssen naar Enschede: gitarist Adje Vandenberg werd in 2018 in de regionale pers genoemd als de enige artiest uit Enschede met noteringen in de Top 2000. Zijn gitaarwerk is ook verbonden aan Whitesnake.", "question": "Welke Whitesnake-klassieker stond in de Top 2000 van 2025 op positie 972?", "options": ["Is This Love", "Here I Go Again", "Still of the Night", "Give Me All Your Love"], "correctAnswer": "Here I Go Again", "explanation": "Here I Go Again staat in de Top 2000 van 2025 op #972. 1Twente beschreef Adje Vandenberg als Enschedeër en noemde het nummer bij zijn Top 2000-noteringen.", "category": "Nummers", "difficulty": "Moeilijk", "sourceTitle": "NPO Radio 2 – Top 2000-statistieken; 1Twente – Adje Vandenberg", "sourceUrl": "https://www.nporadio2.nl/top2000/statistieken", "status": "draft", "editionScope": "Editiehistorie"},
+  {"intro": "De gitarist uit Enschede duikt niet alleen op bij Whitesnake. In de Top 2000 staat ook muziek onder zijn eigen bandnaam. Je moet dus goed kijken naar de artiestvermelding.", "question": "Onder welke bandnaam staat ‘Burning Heart’ in de Top 2000 van 2025 vermeld?", "options": ["Whitesnake", "Vandenberg", "Asia", "Foreigner"], "correctAnswer": "Vandenberg", "explanation": "De Top 2000-lijst van 2025 vermeldt Burning Heart van Vandenberg op #1718.", "category": "Artiesten", "difficulty": "Moeilijk", "sourceTitle": "NPO Radio 2 – Top 2000-statistieken; 1Twente – Adje Vandenberg", "sourceUrl": "https://www.nporadio2.nl/top2000/statistieken", "status": "draft", "editionScope": "Editiehistorie"},
+  {"intro": "Een oudejaarsavond in Overijssel klinkt net iets anders dan de landelijke lijst. NPO publiceerde ooit een top tien van de Top 2000-stemmers uit Overijssel. De smaak leek sterk op de landelijke top, maar de volgorde verschilde.", "question": "Welk nummer stond in de door NPO gepubliceerde Overijsselse stemmerstop tien op plaats 2?", "options": ["Hotel California – Eagles", "Bohemian Rhapsody – Queen", "Imagine – John Lennon", "Piano Man – Billy Joel"], "correctAnswer": "Hotel California – Eagles", "explanation": "In het regionale overzicht van NPO stond Imagine op 1, Hotel California op 2 en Bohemian Rhapsody op 3.", "category": "Top 2000", "difficulty": "Moeilijk", "sourceTitle": "NPO Radio 2 – Top 10 van stemmers per provincie", "sourceUrl": "https://www.nporadio2.nl/nieuws/top2000/05aa0f44-b4d4-40a0-b7cf-a3ded9d97464/top-10-per-provincie", "status": "draft", "editionScope": "Editiehistorie"},
+  {"intro": "In Rijssen kun je de Top 2000 niet alleen op de radio beleven. In het lokale concertarchief stond in december 2025 een avond met live gespeelde Top 2000-muziek.", "question": "In welk Rijssens podium stond ‘Top 2000 Live | Heroes’ volgens het concertarchief van december 2025?", "options": ["Lucky", "Parkgebouw", "De Reggehal", "Cultuurcentrum Het Punt"], "correctAnswer": "Parkgebouw", "explanation": "Het concertarchief vermeldt Top 2000 Live | Heroes op 11 december 2025 in het Parkgebouw in Rijssen.", "category": "Top 2000", "difficulty": "Gemiddeld", "sourceTitle": "Podiuminfo – Concertarchief Rijssen", "sourceUrl": "https://www.podiuminfo.nl/concertarchief/overijssel/rijssen/", "status": "draft", "editionScope": "Permanent"},
+  {"intro": "Nog even terug naar de streek. Harm Agteresch groeide uit tot een bekende Rijssense artiest en schrijver. Zijn eerste liedje zorgde in de jaren zeventig voor landelijke bekendheid.", "question": "Hoe heette het eerste liedje dat Harm Agteresch in 1975 schreef?", "options": ["Kruus van de Koo", "De Völle Wille", "Riessen mien stad", "A'j 't miej vroagt"], "correctAnswer": "Kruus van de Koo", "explanation": "De biografische bron over Harm oet Riessen vermeldt dat hij in 1975 zijn eerste liedje Kruus van de Koo schreef.", "category": "Muziekgeschiedenis", "difficulty": "Moeilijk", "sourceTitle": "Streektaalzang – Harm oet Riessen", "sourceUrl": "https://streektaalzang.nl/strk/over/overharn.htm", "status": "draft", "editionScope": "Permanent"},
+  {"intro": "Rijssen heeft al decennialang een eigen revue-traditie. Een revue is natuurlijk geen Top 2000-uitzending, maar muziek hoort er wel vanaf het begin bij.", "question": "In welk jaar werd de Rijssense Revue volgens het eigen historieoverzicht opnieuw gestart?", "options": ["1968", "1973", "1978", "1984"], "correctAnswer": "1973", "explanation": "De Rijssense Revue vermeldt donderdag 22 februari 1973 als de herstart van de traditie.", "category": "Muziekgeschiedenis", "difficulty": "Moeilijk", "sourceTitle": "Rijssense Revue – Historie", "sourceUrl": "https://www.rijssenserevue.nl/historie", "status": "draft", "editionScope": "Permanent"},
+  {"intro": "Een opvallend regionaal detail: bij de eerste Rijssense Revue kwam de muzikale begeleiding van muzikanten uit de omgeving. De pianist kwam niet uit Rijssen zelf.", "question": "Uit welke plaats kwam pianist Hans Miel, die de eerste Rijssense Revue begeleidde?", "options": ["Wierden", "Holten", "Enter", "Nijverdal"], "correctAnswer": "Wierden", "explanation": "De geschiedenispagina van de Rijssense Revue noemt Hans Miel uit Wierden als pianist bij de muzikale begeleiding.", "category": "Muziekgeschiedenis", "difficulty": "Moeilijk", "sourceTitle": "Rijssense Revue – Historie", "sourceUrl": "https://www.rijssenserevue.nl/historie", "status": "draft", "editionScope": "Permanent"},
+  {"intro": "De Overijsselse Top 2000-smaak heeft een paar vaste ankers. In het NPO-overzicht van provinciale stemmers stond één Beatles-tijdgenoot bovenaan, vóór Eagles en Queen.", "question": "Welke artiest stond met ‘Imagine’ bovenaan de Overijsselse stemmerstop tien?", "options": ["John Lennon", "Paul McCartney", "George Harrison", "Elton John"], "correctAnswer": "John Lennon", "explanation": "NPO zette John Lennon met Imagine op nummer 1 in het gepubliceerde overzicht van Overijsselse stemmers.", "category": "Artiesten", "difficulty": "Gemiddeld", "sourceTitle": "NPO Radio 2 – Top 10 van stemmers per provincie", "sourceUrl": "https://www.nporadio2.nl/nieuws/top2000/05aa0f44-b4d4-40a0-b7cf-a3ded9d97464/top-10-per-provincie", "status": "draft", "editionScope": "Editiehistorie"},
+  {"intro": "Soms zit de streeklink niet in de artiest, maar in de plek waar je samen naar muziek luistert. Het Rijssens Mannenkoor heeft een lange geschiedenis en werd opgericht voordat de eerste Top 2000 ooit werd uitgezonden.", "question": "In welk jaar werd het Rijssens Mannenkoor opgericht?", "options": ["1919", "1927", "1936", "1948"], "correctAnswer": "1927", "explanation": "Het Rijssens Mannenkoor vermeldt 1927 als oprichtingsjaar; de eerste Top 2000 volgde pas in 1999.", "category": "Muziekgeschiedenis", "difficulty": "Moeilijk", "sourceTitle": "Rijssens Mannenkoor – Het koor", "sourceUrl": "https://www.rijssensmannenkoor.nl/het-koor", "status": "draft", "editionScope": "Permanent"},
+  {"intro": "De Top 2000 is een lijst van liedjes, maar achter een bekende titel zitten soms meerdere uitvoeringen en samenwerkingen. Herman Brood is daarvan een mooi voorbeeld.", "question": "Met welke artiest nam Herman Brood ‘Als Je Wint’ op, zoals de artiestvermelding in de Top 2000 van 2025 luidt?", "options": ["Henny Vrienten", "Henk Westbroek", "Ramses Shaffy", "Bouke"], "correctAnswer": "Henny Vrienten", "explanation": "De lijst vermeldt Als Je Wint van Herman Brood & Henny Vrienten op #1561.", "category": "Artiesten", "difficulty": "Moeilijk", "sourceTitle": "Top 2000 2025-dataset", "sourceUrl": "https://www.nporadio2.nl/top2000/statistieken", "status": "draft", "editionScope": "Editiehistorie"},
+  {"intro":"Ook Salland en Overijssel leveren Top 2000-materiaal. Hendrik Jan Bökkers kreeg in 2022 de Cultuurprijs Overijssel en is het boegbeeld van de streektaalrockband Bökkers.","question":"Welke notering behaalde ‘Iederene Hef Een Reden’ van Bökkers in de Top 2000 van 2025?","options":["#732","#1045","#1605","#1718"],"correctAnswer":"#732","explanation":"De historische projectdatabase vermeldt Iederene Hef Een Reden op #732 in 2025. Hart van Rijssen beschrijft Hendrik Jan Bökkers en de Cultuurprijs Overijssel.","category":"Nummers","difficulty":"Moeilijk","sourceTitle":"NPO Radio 2 – Top 2000-statistieken; Hart van Rijssen – Cultuurprijzen voor Bökkers en Schaap","sourceUrl":"https://www.nporadio2.nl/top2000/statistieken","status":"draft","editionScope":"Editiehistorie"},
+  {"intro":"Een nummer kan in de Top 2000 jaar na jaar op een andere plek terechtkomen. Bij Bökkers’ ‘Iederene Hef Een Reden’ was de sprong tussen twee edities opvallend.","question":"In welk jaar stond ‘Iederene Hef Een Reden’ van Bökkers op positie #1045?","options":["2017","2020","2024","2025"],"correctAnswer":"2024","explanation":"Volgens het historische projectoverzicht stond Iederene Hef Een Reden in 2024 op #1045 en in 2025 op #732.","category":"Top 2000","difficulty":"Moeilijk","sourceTitle":"Top 2000-historisch overzicht 1999–2025 (projectdatabase)","sourceUrl":"https://www.nporadio2.nl/top2000/statistieken","status":"draft","editionScope":"Editiehistorie"},
+  {"intro":"‘Kold Bloed’ van Bökkers is een recenter streektaalnummer dat ook zijn weg naar de Top 2000 vond. Het stond niet meteen in de eerste jaren van de lijst.","question":"In welk jaar verscheen ‘Kold Bloed’ voor het eerst in de Top 2000?","options":["2006","2013","2021","2025"],"correctAnswer":"2021","explanation":"Het historische projectoverzicht toont Kold Bloed voor het eerst in 2021, op positie #1448.","category":"Muziekgeschiedenis","difficulty":"Moeilijk","sourceTitle":"Top 2000-historisch overzicht 1999–2025 (projectdatabase)","sourceUrl":"https://www.nporadio2.nl/top2000/statistieken","status":"draft","editionScope":"Editiehistorie"},
+  {"intro": "Wie alleen de hoogste regionen kent, mist een hoop mooie details. In de lagere regionen van de Top 2000 duiken bijvoorbeeld meerdere nummers van Herman Brood op.", "question": "Welke Herman Brood-track staat in de Top 2000 van 2025 op #1041?", "options": ["Never Be Clever", "My Way", "Saturday Night", "Als Je Wint"], "correctAnswer": "Never Be Clever", "explanation": "Never Be Clever van Herman Brood & His Wild Romance staat op positie #1041 in de Top 2000 van 2025.", "category": "Nummers", "difficulty": "Moeilijk", "sourceTitle": "Top 2000 2025-dataset", "sourceUrl": "https://www.nporadio2.nl/top2000/statistieken", "status": "draft", "editionScope": "Editiehistorie"},
 ]
