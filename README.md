@@ -1,8 +1,8 @@
 # Top 2000 Beleggingsspel
 
-Actuele release: **v21.4.0**. Zie `BUILD-NOTES-v21.4.0.md` voor de nieuwe beheerindeling, zelfstandige wildcard-inbox, wekelijkse Quiz, jaararchieven, lege startportefeuilles en historische prognosebronnen.
+Actuele release: **v21.4.1**. Zie `BUILD-NOTES-v21.4.1.md` voor de nieuwe beheerindeling, zelfstandige wildcard-inbox, wekelijkse Quiz, jaararchieven, lege startportefeuilles en historische prognosebronnen.
 
-Voor een snelle projectcontrole na installatie van de dependencies: `npm run validate:release`. Publiceer na iedere release ook `firestore.rules`; voor de Quiz-API moeten de Firebase-omgevingsvariabelen uit `BUILD-NOTES-v21.4.0.md` beschikbaar zijn in Vercel.
+Voor een snelle projectcontrole na installatie van de dependencies: `npm run validate:release`. Publiceer na iedere release ook `firestore.rules`; voor de Quiz-API moeten de Firebase-omgevingsvariabelen uit `BUILD-NOTES-v21.4.1.md` beschikbaar zijn in Vercel.
 
 ## Versiegeschiedenis en automatische genre-fallback
 

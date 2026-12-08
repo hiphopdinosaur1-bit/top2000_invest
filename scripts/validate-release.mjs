@@ -23,7 +23,7 @@ const questionAdmin = await readText('../src/components/QuestionBankAdmin.tsx')
 const guide = await readText('../src/components/GuideModal.tsx')
 const vercel = await readJson('../vercel.json')
 
-assert.equal(pkg.version, '21.4.0')
+assert.equal(pkg.version, '21.4.1')
 assert.equal(historical.years.length, 27)
 assert.ok(historical.rows.length >= 4000)
 assert.ok(historical.rows.every(row => Array.isArray(row[3]) && row[3].length === historical.years.length))

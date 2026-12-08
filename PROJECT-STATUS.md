@@ -1,8 +1,8 @@
 # Projectstatus – Top 2000 Beleggingsspel
 
-Actuele bronrelease: **v21.4.0** (opgebouwd uit v21.3.2).
+Actuele bronrelease: **v21.4.1** (opgebouwd uit v21.3.2).
 
-## v21.4.0 – beheer, quiz, jaargangen en prognosebronnen
+## v21.4.1 – beheer, quiz, jaargangen en prognosebronnen
 
 - Beheerdersdashboard opnieuw gegroepeerd: Deelnemers, Spelbeheer, Muziekdata en Systeem.
 - Wildcardinzendingen hebben een zelfstandige beheerpagina met doeljaarfilter, inzendingsschakelaar, inzendingslijst en definitieve controle zodra de officiële lijst beschikbaar is.

@@ -241,7 +241,7 @@ export default function App() {
             }).catch(e => { setError(errorMessage(e)); setPlayersLoading(false) })
         }
         profileUnsubscribe = onSnapshot(doc(firestore, 'players', currentUser.uid), (snap) => {
-          if (snap.exists()) { setProfile(snap.data() as PlayerProfile); setNeedsName(false); if (!window.localStorage.getItem(`top2000-guide-v21.4.0-${currentUser.uid}`)) { setGuideStep(0); setGuidePreview(false); setShowWelcomeGuide(true) } }
+          if (snap.exists()) { setProfile(snap.data() as PlayerProfile); setNeedsName(false); if (!window.localStorage.getItem(`top2000-guide-v21.4.1-${currentUser.uid}`)) { setGuideStep(0); setGuidePreview(false); setShowWelcomeGuide(true) } }
           else { setProfile(null); setNeedsName(true) }
           setLoading(false)
         }, (e) => { setError(errorMessage(e)); setLoading(false) })
@@ -1329,6 +1329,8 @@ export default function App() {
 
   async function runAnnualRollover() {
     if (!db || !isAdmin || !savedEditionId || !user) return
+    // Keep a non-null Firestore reference inside nested callbacks as well.
+    const firestore = db
     const confirmed = window.confirm(`Jaarovergang uitvoeren naar ${importName.trim()}? De huidige platenkast en transacties worden per speler gearchiveerd. Iedereen start daarna met ${money(STARTING_CAPITAL)} en een lege platenkast. Quizpunten en vrijgespeelde extra plekken blijven behouden. Dit kan niet automatisch ongedaan worden gemaakt.`)
     if (!confirmed) return
     const resumeGameAfterRollover = gameEnabled
@@ -1364,7 +1366,7 @@ export default function App() {
           return 'archived'
         })
         if(archiveState==='archived')processed++
-        if(archiveState!=='missing'&&txSnap.docs.length){for(let offset=0;offset<txSnap.docs.length;offset+=200){const batch=writeBatch(db);txSnap.docs.slice(offset,offset+200).forEach(t=>{batch.set(doc(db,'portfolioHistory',pdoc.id,'editions',archivedEditionId,'transactions',t.id),{...t.data(),originalTransactionId:t.id});batch.delete(t.ref)});await batch.commit()}}
+        if(archiveState!=='missing'&&txSnap.docs.length){for(let offset=0;offset<txSnap.docs.length;offset+=200){const batch=writeBatch(db);txSnap.docs.slice(offset,offset+200).forEach(t=>{batch.set(doc(firestore,'portfolioHistory',pdoc.id,'editions',archivedEditionId,'transactions',t.id),{...t.data(),originalTransactionId:t.id});batch.delete(t.ref)});await batch.commit()}}
         setImportProgress(`${processed} portefeuilles gearchiveerd en opnieuw gestart · ${index+1} / ${portfolioDocs.length} gecontroleerd…`)
       }
       await setDoc(editionRef,{status:'active',activatedAt:Date.now(),activatedBy:user.uid},{merge:true})
@@ -1529,7 +1531,7 @@ export default function App() {
 
 
   function finishGuide() {
-    if (!guidePreview && user) window.localStorage.setItem(`top2000-guide-v21.4.0-${user.uid}`, 'seen')
+    if (!guidePreview && user) window.localStorage.setItem(`top2000-guide-v21.4.1-${user.uid}`, 'seen')
     setShowWelcomeGuide(false)
     setGuidePreview(false)
   }
@@ -1781,7 +1783,7 @@ export default function App() {
     {genreTagMappingBusy && <div className="notice import-notice">Tagkoppeling opslaan en bestaande genre-indelingen bijwerken…</div>}
   </div>
   <p className="chart-disclaimer">Per nummer kun je genres aanpassen, een MusicBrainz-match opnieuw zoeken of afkeuren, en technische fouten opnieuw proberen. Een handmatige genrecorrectie wordt nooit door de automatische indexering overschreven. Eigen tagkoppelingen worden opgeslagen in Firestore en hergebruikt bij latere jaargangen.</p>
-</>}{adminSection==='questions' && <QuestionBankAdmin db={db} activeEdition={activeEdition} tracks={marketTracks}/>}{adminSection==='guide' && <div className="panel-subsection guide-preview-card"><div><div className="eyebrow">ONBOARDING · VERSIE 21.4.0</div><h3>Introductie bekijken</h3><p className="muted">Bekijk alle stappen van de introductie zoals een deelnemer die ziet. Dit opent alleen een voorbeeld; het verandert geen accountstatus en markeert de introductie niet als gelezen.</p></div><button className="buy-button" onClick={()=>{setGuideStep(0);setGuidePreview(true);setShowWelcomeGuide(true)}}>Preview openen <ArrowUpRight size={15}/></button><div className="panel-subsection"><strong>Inhoud van de introductie</strong><ul className="admin-setup-steps"><li>Jaargang 1 en de basis van het spel.</li><li>De limiet van 25 platen en de koopprijs.</li><li>Jaarlijkse nieuwe start, archief van vorige platenkasten en de 90%-verkoopregel.</li><li>Handelsseizoen en beheerdersoverride.</li><li>Historische prognose, wekelijkse Quiz en bronvermelding.</li></ul></div></div>}{adminSection==='export' && <>
+</>}{adminSection==='questions' && <QuestionBankAdmin db={db} activeEdition={activeEdition} tracks={marketTracks}/>}{adminSection==='guide' && <div className="panel-subsection guide-preview-card"><div><div className="eyebrow">ONBOARDING · VERSIE 21.4.1</div><h3>Introductie bekijken</h3><p className="muted">Bekijk alle stappen van de introductie zoals een deelnemer die ziet. Dit opent alleen een voorbeeld; het verandert geen accountstatus en markeert de introductie niet als gelezen.</p></div><button className="buy-button" onClick={()=>{setGuideStep(0);setGuidePreview(true);setShowWelcomeGuide(true)}}>Preview openen <ArrowUpRight size={15}/></button><div className="panel-subsection"><strong>Inhoud van de introductie</strong><ul className="admin-setup-steps"><li>Jaargang 1 en de basis van het spel.</li><li>De limiet van 25 platen en de koopprijs.</li><li>Jaarlijkse nieuwe start, archief van vorige platenkasten en de 90%-verkoopregel.</li><li>Handelsseizoen en beheerdersoverride.</li><li>Historische prognose, wekelijkse Quiz en bronvermelding.</li></ul></div></div>}{adminSection==='export' && <>
   <div className="panel-subsection reset-panel">
     <div><div className="eyebrow">DATABASEBACK-UP · ALLEEN LEZEN</div><h3>Genre-index exporteren</h3>
       <p className="muted">Download alle opgeslagen genre-indexgegevens uit Firestore in één JSON-bestand. De export bevat de genre-items, ruwe MusicBrainz-tags, handmatige correcties, eigen tagkoppelingen en de huidige indexeringswachtrij met voortgang.</p>
