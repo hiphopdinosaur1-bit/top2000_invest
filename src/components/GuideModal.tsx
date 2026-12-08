@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { ArrowLeft, ArrowRight, CircleHelp, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CircleHelp, MoveVertical, X } from 'lucide-react'
+import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 
 export type GuideTab = 'overview' | 'market' | 'collection' | 'forecast' | 'wildcard' | 'badges' | 'players' | 'history' | 'final'
@@ -88,6 +89,10 @@ const focusSelectors: Record<GuideTab, string> = {
 
 export default function GuideModal({ step, preview = false, onClose, onBack, onNext, onFinish }: Props) {
   const page = pages[Math.max(0, Math.min(pages.length - 1, step))]
+  const contentRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+  }, [step])
   const finalPage = step >= pages.length - 1
 
   useEffect(() => {
@@ -118,7 +123,8 @@ export default function GuideModal({ step, preview = false, onClose, onBack, onN
       </div>
       <div className="guide-progress"><span style={{ width: `${((step + 1) / pages.length) * 100}%` }}/></div>
       <div className="guide-page-count">Onderdeel {step + 1} van {pages.length}{preview ? ' · beheerderstest' : ''}</div>
-      <div className="guide-tour-content">
+      <div className="guide-scroll-hint" aria-hidden="true"><MoveVertical size={13}/> Veeg om verder te lezen</div>
+      <div className="guide-tour-content" ref={contentRef}>
         <h2>{page.title}</h2>
         <p className="muted guide-intro">{page.intro}</p>
         {page.tab !== 'final' && <div className="guide-steps">{page.bullets.map((bullet, index) => <div key={`${step}-${index}`}><b>{String(index + 1).padStart(2, '0')}</b><span><strong>{bullet}</strong></span></div>)}</div>}
