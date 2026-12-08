@@ -1666,7 +1666,8 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
     border-radius: 0 13px 13px 0;
     border-left: 0;
     overflow: hidden;
-    transform: translateX(calc(-100% + 18px));
+    /* Standaard volledig zichtbaar tegen de linkerrand; alleen hover vergroot de kaart. */
+    transform: translateX(0);
     transition: transform .24s cubic-bezier(.2,.8,.2,1), width .28s cubic-bezier(.2,.8,.2,1), height .28s cubic-bezier(.2,.8,.2,1), padding .28s ease, border-color .2s ease;
   }
   .community-chat-launcher:hover,
