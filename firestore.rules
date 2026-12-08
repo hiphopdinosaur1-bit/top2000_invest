@@ -238,6 +238,38 @@ service cloud.firestore {
     }
     match /settings/{settingId} { allow read: if signedIn(); allow write: if isAdmin(); }
     match /genreIndexBuckets/{bucketId} { allow read: if signedIn(); allow create, update, delete: if isAdmin(); }
+    // Besloten testchat: uitsluitend admins en expliciet gemarkeerde testaccounts.
+    function isTestAccount() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/players/$(request.auth.uid))
+        && get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('isTestAccount', false) == true;
+    }
+    function canUsePrivateTestChat() { return isAdmin() || isTestAccount(); }
+    match /privateTestChatMessages/{messageId} {
+      allow read: if canUsePrivateTestChat();
+      allow create: if canUsePrivateTestChat()
+        && request.resource.data.keys().hasOnly(['uid','displayName','text','createdAt'])
+        && request.resource.data.keys().hasAll(['uid','displayName','text','createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && exists(/databases/$(database)/documents/players/$(request.auth.uid))
+        && request.resource.data.displayName == get(/databases/$(database)/documents/players/$(request.auth.uid)).data.displayName
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 24
+        && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 500
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isAdmin();
+      allow update: if false;
+    }
+    match /privateTestChatTyping/{uid} {
+      allow read: if canUsePrivateTestChat();
+      allow create, update: if canUsePrivateTestChat() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['displayName','expiresAt'])
+        && exists(/databases/$(database)/documents/players/$(request.auth.uid))
+        && request.resource.data.displayName == get(/databases/$(database)/documents/players/$(request.auth.uid)).data.displayName
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 24
+        && request.resource.data.expiresAt is int && request.resource.data.expiresAt > request.time.toMillis()
+        && request.resource.data.expiresAt <= request.time.toMillis() + 10000;
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+    }
     // Question bank is strictly admin-only until a separately approved player release.
     match /questionBank/{questionId} { allow read, create, update, delete: if isAdmin(); }
     // Quizvoortgang wordt uitsluitend via de server-API bijgewerkt.

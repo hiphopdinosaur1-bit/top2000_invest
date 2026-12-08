@@ -2,6 +2,7 @@ export type Track = { rank: number; title: string; artist: string; year: number 
 export type PlayerProfile = {
   displayName: string
   email: string | null
+  isTestAccount?: boolean
   photoData?: string | null
   createdAt?: unknown
   updatedAt?: unknown

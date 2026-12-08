@@ -1119,3 +1119,18 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
   line-height: 1.5;
 }
 .password-security-note svg { flex: 0 0 auto; margin-top: 1px; }
+
+/* Private admin/test-account chat; never shown in the public player navigation. */
+.private-test-chat { margin-top: 18px; }
+.private-chat-log { display:flex; flex-direction:column; gap:12px; max-height:460px; min-height:180px; overflow-y:auto; padding:14px; border:1px solid rgba(255,255,255,.09); border-radius:14px; background:rgba(0,0,0,.12); }
+.private-chat-message { max-width:min(88%,720px); align-self:flex-start; padding:10px 13px; border-radius:12px 12px 12px 3px; background:rgba(255,255,255,.07); overflow-wrap:anywhere; }
+.private-chat-message.own { align-self:flex-end; background:rgba(90,145,220,.15); border-radius:12px 12px 3px 12px; }
+.private-chat-meta { display:flex; align-items:center; gap:9px; }
+.private-chat-meta strong { font-size:13px; }
+.private-chat-meta small { color:var(--muted,#9aa1af); font-size:11px; }
+.private-chat-meta button { margin-left:auto; }
+.private-chat-message p { margin:6px 0 0; white-space:pre-wrap; font-size:14px; line-height:1.45; }
+.private-chat-typing { min-height:20px; padding:5px 3px; color:var(--muted,#9aa1af); font-size:12px; }
+.private-chat-compose { display:flex; gap:9px; margin:8px 0; }
+.private-chat-compose input { flex:1; min-width:0; border:1px solid rgba(255,255,255,.14); border-radius:10px; background:rgba(255,255,255,.05); color:inherit; padding:12px 14px; }
+.private-chat-compose button { min-width:48px; display:grid; place-items:center; }
