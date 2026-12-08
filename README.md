@@ -1,10 +1,61 @@
 # Top 2000 Beleggingsspel
 
+Actuele release: **v20.2.0**. Zie `BUILD-NOTES-v20.2.0.md` voor de vragenbankuitbreiding en `BUILD-NOTES-v20.0.0.md` voor de prognosevalidatie en trendbeperkingen.
+
+Voor een snelle projectcontrole na installatie van de dependencies: `npm run validate:release`.
+
+## Versiegeschiedenis en automatische genre-fallback
+
+- MusicBrainz blijft de primaire bron voor nummer- en opnamegegevens.
+- Als MusicBrainz geen bruikbare genre-tags oplevert, probeert de app automatisch TheAudioDB. Als een MusicBrainz-recording-ID beschikbaar is, gebruikt de fallback die ID; anders zoekt hij op titel en artiest. Alleen exacte matches worden geaccepteerd.
+- TheAudioDB levert genre- en stijlvelden op trackniveau. Die worden vertaald naar de vaste genrekeuzes van het spel.
+- Een nieuwe Excel-editie start na het opslaan als concepteditie automatisch de genre-indexering. Bestaande genres en handmatige correcties blijven behouden.
+- Voor de bestaande lijst staat in **Beheer → Genre-index** de knop **Vul ontbrekende genres automatisch aan via TheAudioDB**. Die verwerkt bestaande onbekende genres zonder MusicBrainz opnieuw te doorlopen.
+- De gedeelde TheAudioDB-testkey `123` is ingebouwd. Je hoeft geen API-key of extra Vercel-omgevingsvariabele aan te maken. De wachtrij houdt minimaal 2,1 seconde tussen TheAudioDB-aanvragen.
+- De gratis zoekmethode geeft maximaal één resultaat terug. De app accepteert dat resultaat alleen als titel en artiest exact overeenkomen, of als de MusicBrainz-recording-ID overeenkomt. Sommige nummers kunnen daardoor nog steeds geen match krijgen.
+
+Chosic heeft geen bevestigde openbare API voor geautomatiseerde genre-opvraging. De app gebruikt daarom de officiële TheAudioDB-track-API in plaats van de Chosic-webpagina te scrapen.
+
+---
+
+## Projectbeschrijving
+
 Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. De app wordt gehost op Vercel, de broncode staat op GitHub en Firebase verzorgt e-mail-link-authenticatie en Firestore.
 
-## Huidige basis en v19.2.0 – doorlopende markt
 
-De nieuwste release bouwt voort op v19.1.0 en behoudt genrebeheer, handmatige MusicBrainz-correcties, de prognosetool en de bestaande portfolio's. De markt blijft het hele jaar open zolang het spel actief is. Zie `BUILD-NOTES-v19.2.0.md` voor de volledige releasenotities en publicatiestappen.
+
+## v20.2.0 – Uitgebreide privévragenbank
+
+- De privé-importset is uitgebreid tot 154 vragen: de 12 eerdere startvragen plus 142 nieuwe vragen.
+- De nieuwe voorraad bevat officiële NPO-feiten (inclusief editiegebonden 2026-feiten en de NPO-hofleveranciersstatistieken 2025) en vragen die zijn afgeleid van het historische Top 2000-projectoverzicht 1999–2025.
+- Iedere vraag heeft vier antwoordopties, één gemarkeerd correct antwoord, uitleg, categorie, moeilijkheid, geldigheidsbereik en bronlink.
+- De releasevalidatie controleert 125 historische antwoorden rij-voor-rij tegen de meegeleverde lijstdata en signaleert onduidelijke dubbele songtitels.
+- Nieuwe vragen worden uitsluitend als concept geïmporteerd. De import slaat bestaande vraagteksten over en gebruikt één Firestore-batch.
+- Geen spelersweergave, openbare query, score of wekelijkse challenge toegevoegd.
+
+## v20.1.0 – Privévragenbank (beheer)
+
+- Nieuw onderdeel **Beheer → Vragenbank** om vragen over de Top 2000, nummers en artiesten te verzamelen, voorzien van bronlink, toelichting, categorie, moeilijkheid en geldigheid.
+- Inclusief een eerste set van 12 conceptvragen op basis van NPO Radio 2-bronnen. Deze worden pas opgeslagen wanneer de beheerder op **Importeer conceptvragen** klikt.
+- Vragen kunnen worden toegevoegd, gefilterd, goedgekeurd of gearchiveerd en verwijderd. Goedkeuren publiceert ze nadrukkelijk niet.
+- Firestore-regels beperken lezen en schrijven van `questionBank` tot ingeschakelde beheerders. Er is geen spelerroute, spelerquery of challengeplanning toegevoegd.
+- Bronnenstrategie: NPO Radio 2 voor Top 2000-feiten; MusicBrainz en Wikidata als controleerbare aanvullende bronnen voor artiestenmetadata.
+
+## v20.0.0 – Prognosevalidatie en muziektrends
+
+- De prognose bevat een walk-forward terugtest voor de laatste tien historische jaargangen. Deze vergelijkt de laatst bekende notering met een vijfjaars- en een volledige historische regressie.
+- De trendlaag gebruikt een chartscore van Apple Music NL (50%) en Deezer Global (50%). Google Trends Trending Now wordt alleen als context getoond en beïnvloedt de score niet.
+- Voer `npm run validate:release` uit voor een projectcontrole; de uitkomsten en de beperkingen van de terugtest staan in `BUILD-NOTES-v20.0.0.md`.
+
+## v19.3.0 – Externe muziektrends
+
+De eerste trendlaag haalde Apple Music NL, Deezer Global en Google Trends op en sloeg de meting per editie op in Firestore. In v20.0.0 is de berekening aangescherpt: alleen de twee muziekcharts wegen mee in de chartscore.
+
+---
+
+## Basisfunctionaliteit – v19.2.0
+
+v20.0.0 bouwt voort op v19.3.0 en behoudt genrebeheer, handmatige correcties, automatische genre-fallback, de prognosetool, de seizoensprijzen en bestaande portfolio's. De markt blijft het hele jaar open zolang het spel actief is. Zie `BUILD-NOTES-v20.0.0.md` voor de nieuwste wijzigingen en teststatus.
 
 **Nieuw in v19.2.0:**
 - De TypeScript-buildfout in `ForecastPanel.tsx` is opgelost door de grafiekpunten expliciet te typen.
@@ -188,4 +239,4 @@ De e-maillinkmethode blijft beschikbaar als tijdelijke terugvaloptie. Schakel de
 
 Voor een volgende jaarlijkse Top 2000-upload kies je de nieuwe editie in het Genre-index-scherm. Bekende nummers worden hergebruikt; alleen nog niet geïndexeerde unieke combinaties van titel en artiest worden opnieuw opgezocht.
 
-**Extra configuratie is niet nodig:** geen Last.fm-account, geen betaalde API, geen MusicBrainz API-sleutel en geen nieuwe Vercel environment variables. De functie staat in `api/musicbrainz.ts` en wordt door Vercel als serverless API-route gedeployed.
+**Extra configuratie is niet nodig:** de MusicBrainz- en TheAudioDB-functies worden server-side via Vercel API-routes uitgevoerd. De TheAudioDB-integratie gebruikt de publieke testkey `123`; er is geen nieuwe Vercel environment variable nodig.

@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight, CircleHelp, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
 
 type Props = {
   step: number
@@ -45,7 +46,7 @@ const pages = [
 export default function GuideModal({ step, preview = false, onClose, onBack, onNext, onFinish }: Props) {
   const page = pages[Math.max(0, Math.min(pages.length - 1, step))]
   const finalPage = step >= pages.length - 1
-  return <div className="modal-backdrop guide-backdrop" role="presentation" onClick={onClose}>
+  return createPortal(<div className="modal-backdrop guide-backdrop" role="presentation" onClick={onClose}>
     <section className="player-modal guide-modal panel guide-multi-modal" role="dialog" aria-modal="true" aria-label="Introductie van het spel" onClick={event => event.stopPropagation()}>
       <button className="modal-close icon-button" onClick={onClose} aria-label="Sluiten"><X size={18}/></button>
       <div className="eyebrow"><CircleHelp size={14}/> {page.eyebrow}</div>
@@ -61,5 +62,5 @@ export default function GuideModal({ step, preview = false, onClose, onBack, onN
           : <button className="primary-button guide-start" onClick={onNext}>Verder <ArrowRight size={16}/></button>}
       </div>
     </section>
-  </div>
+  </div>, document.body)
 }

@@ -155,6 +155,9 @@ service cloud.firestore {
     }
     match /settings/{settingId} { allow read: if signedIn(); allow write: if isAdmin(); }
     match /genreIndexBuckets/{bucketId} { allow read: if signedIn(); allow create, update, delete: if isAdmin(); }
+    match /musicTrendSnapshots/{editionId} { allow read: if signedIn(); allow create, update, delete: if isAdmin(); }
+    // Question bank is strictly admin-only until a separately approved player release.
+    match /questionBank/{questionId} { allow read, create, update, delete: if isAdmin(); }
     match /genreIndexJobs/{jobId} { allow read: if isAdmin(); allow create, update, delete: if isAdmin(); }
     match /portfolios/{uid} {
       allow read: if signedIn();

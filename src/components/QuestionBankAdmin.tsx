@@ -1,0 +1,132 @@
+import { useEffect, useMemo, useState } from 'react'
+import { addDoc, collection, deleteDoc, doc, getDocs, orderBy, query, serverTimestamp, updateDoc, writeBatch, type Firestore } from 'firebase/firestore'
+import { BookOpen, ExternalLink, Plus, Search, Trash2 } from 'lucide-react'
+import { expandedQuestionSeeds } from '../data/question-bank-seed'
+
+type QuestionStatus = 'draft' | 'approved' | 'archived'
+type Question = {
+  id: string
+  question: string
+  options: string[]
+  correctAnswer: string
+  explanation: string
+  category: 'Top 2000' | 'Artiesten' | 'Nummers' | 'Muziekgeschiedenis'
+  difficulty: 'Makkelijk' | 'Gemiddeld' | 'Moeilijk'
+  sourceTitle: string
+  sourceUrl: string
+  status: QuestionStatus
+  editionScope: string
+  createdAt?: unknown
+}
+
+const NPO_FAQ = 'https://www.nporadio2.nl/veelgestelde-vragen-over-de-top-2000'
+const NPO_STATS = 'https://www.nporadio2.nl/top2000/statistieken'
+const NPO_HISTORY = 'https://www.nporadio2.nl/top2000/veelgestelde-vragen'
+const NPO_PRESS = 'https://www.nporadio2.nl/nieuws/top2000/28966656-d601-494a-8d9b-c6a8a1dec434/suzan-freek-ontvangen-npo-radio-2-top-2000-award'
+const NPO_HOF = 'https://www.nporadio2.nl/top2000/nieuws/57448158-7e3f-4bcf-a9c9-7fd358920fd8/deze-artiesten-zijn-hofleverancier-van-de-npo-radio-top-2000-2025'
+
+const starterQuestions: Omit<Question, 'id' | 'createdAt'>[] = [
+  { question: 'In welk jaar werd de eerste NPO Radio 2 Top 2000 uitgezonden?', options: ['1995', '1997', '1999', '2001'], correctAnswer: '1999', explanation: 'De eerste editie van de Top 2000 was in 1999.', category: 'Top 2000', difficulty: 'Makkelijk', sourceTitle: 'NPO Radio 2 – Veelgestelde vragen', sourceUrl: NPO_FAQ, status: 'draft', editionScope: 'Permanent' },
+  { question: 'Welke tune klinkt aan het begin van ieder uur tijdens de Top 2000?', options: ['Tommy Overture', 'Baba O’Riley', 'Won’t Get Fooled Again', 'Pinball Wizard'], correctAnswer: 'Tommy Overture', explanation: 'De tune is Tommy Overture van The Who.', category: 'Nummers', difficulty: 'Gemiddeld', sourceTitle: 'NPO Radio 2 – Veelgestelde vragen', sourceUrl: NPO_FAQ, status: 'draft', editionScope: 'Permanent' },
+  { question: 'Welke band maakte de oorspronkelijke versie van Tommy Overture?', options: ['The Beatles', 'The Who', 'The Kinks', 'The Rolling Stones'], correctAnswer: 'The Who', explanation: 'Tommy Overture is van The Who.', category: 'Artiesten', difficulty: 'Gemiddeld', sourceTitle: 'NPO Radio 2 – Veelgestelde vragen', sourceUrl: NPO_FAQ, status: 'draft', editionScope: 'Permanent' },
+  { question: 'Onder wiens leiding werd de Top 2000-tune in 1999 opnieuw opgenomen met het Metropole Orkest?', options: ['Dick Bakker', 'Ton Koopman', 'Henk Meutgeert', 'Johan de Meij'], correctAnswer: 'Dick Bakker', explanation: 'De nieuwe opname werd gemaakt door het Metropole Orkest onder leiding van Dick Bakker.', category: 'Artiesten', difficulty: 'Moeilijk', sourceTitle: 'NPO Radio 2 – Veelgestelde vragen', sourceUrl: NPO_FAQ, status: 'draft', editionScope: 'Permanent' },
+  { question: 'Waarom wordt de Top 2000 zonder onderbreking uitgezonden?', options: ['Vanwege internationale radioregels', 'Omdat luisteraars de spanning van een ononderbroken lijst waardeerden', 'Omdat er maar één presentator is', 'Omdat de lijst precies zeven dagen duurt'], correctAnswer: 'Omdat luisteraars de spanning van een ononderbroken lijst waardeerden', explanation: 'NPO Radio 2 verwijst naar onderzoek waaruit bleek dat luisteraars geen onderbreking charmant vonden.', category: 'Top 2000', difficulty: 'Gemiddeld', sourceTitle: 'NPO Radio 2 – Veelgestelde vragen', sourceUrl: NPO_FAQ, status: 'draft', editionScope: 'Permanent' },
+  { question: 'Welke artiest staat achter Bohemian Rhapsody?', options: ['The Beatles', 'Queen', 'David Bowie', 'Electric Light Orchestra'], correctAnswer: 'Queen', explanation: 'Bohemian Rhapsody is een nummer van Queen.', category: 'Artiesten', difficulty: 'Makkelijk', sourceTitle: 'NPO Radio 2 – Historie 27e Top 2000', sourceUrl: NPO_PRESS, status: 'draft', editionScope: 'Permanent' },
+  { question: 'Welk nummer van Boudewijn de Groot werd in 2005 de nummer 1 van de Top 2000?', options: ['Testament', 'Jimmy', 'Avond', 'Het Land van Maas en Waal'], correctAnswer: 'Avond', explanation: 'Avond was de nummer 1 in 2005.', category: 'Nummers', difficulty: 'Gemiddeld', sourceTitle: 'NPO Radio 2 – Historie 27e Top 2000', sourceUrl: NPO_PRESS, status: 'draft', editionScope: 'Editiehistorie' },
+  { question: 'Welk nummer stond in 2015 bovenaan de Top 2000?', options: ['Imagine', 'Yesterday', 'Let It Be', 'Hey Jude'], correctAnswer: 'Imagine', explanation: 'Imagine van John Lennon was de nummer 1 in 2015.', category: 'Nummers', difficulty: 'Gemiddeld', sourceTitle: 'NPO Radio 2 – Historie 27e Top 2000', sourceUrl: NPO_PRESS, status: 'draft', editionScope: 'Editiehistorie' },
+  { question: 'Welk nummer stond zowel in 2010 als in 2014 op nummer 1?', options: ['Stairway to Heaven', 'Hotel California', 'Wish You Were Here', 'Nothing Else Matters'], correctAnswer: 'Hotel California', explanation: 'Hotel California van Eagles was in 2010 en 2014 de lijstaanvoerder.', category: 'Nummers', difficulty: 'Gemiddeld', sourceTitle: 'NPO Radio 2 – Historie 27e Top 2000', sourceUrl: NPO_PRESS, status: 'draft', editionScope: 'Editiehistorie' },
+  { question: 'Welk nummer van Danny Vera bereikte in 2020 de eerste plaats?', options: ['The Weight', 'Roller Coaster', 'Pressure Makes Diamonds', 'Hold On To Let Go'], correctAnswer: 'Roller Coaster', explanation: 'Roller Coaster was in 2020 de nummer 1.', category: 'Nummers', difficulty: 'Makkelijk', sourceTitle: 'NPO Radio 2 – Historie 27e Top 2000', sourceUrl: NPO_PRESS, status: 'draft', editionScope: 'Editiehistorie' },
+  { question: 'Hoeveel nummers stonden volgens NPO in iedere editie van 1999 tot en met 2025?', options: ['231', '365', '531', '700'], correctAnswer: '531', explanation: 'NPO noemt 531 nummers die in alle edities van 1999 tot en met 2025 vertegenwoordigd waren.', category: 'Top 2000', difficulty: 'Moeilijk', sourceTitle: 'NPO Radio 2 – Historie 27e Top 2000', sourceUrl: NPO_PRESS, status: 'draft', editionScope: 'T/m 2025' },
+  { question: 'Welke artiestenstatistiek kun je op de officiële Top 2000-statistiekenpagina bekijken?', options: ['Alleen maandelijkse albumverkopen', 'Hoeveel noteringen artiesten op hun naam hebben', 'Concertkaartverkoop wereldwijd', 'Aantal streams per platform'], correctAnswer: 'Hoeveel noteringen artiesten op hun naam hebben', explanation: 'De officiële statistiekenpagina bevat een overzicht van populaire artiesten en hun aantal noteringen.', category: 'Artiesten', difficulty: 'Makkelijk', sourceTitle: 'NPO Radio 2 – Top 2000 in statistieken', sourceUrl: NPO_STATS, status: 'draft', editionScope: 'Permanent' },
+  ...expandedQuestionSeeds,
+]
+
+export default function QuestionBankAdmin({ db }: { db: Firestore | null }) {
+  const [questions, setQuestions] = useState<Question[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | QuestionStatus>('all')
+  const [showForm, setShowForm] = useState(false)
+  const [draft, setDraft] = useState({ question: '', options: ['', '', '', ''], correctAnswer: '', explanation: '', category: 'Artiesten' as Question['category'], difficulty: 'Gemiddeld' as Question['difficulty'], sourceTitle: '', sourceUrl: '', editionScope: 'Permanent' })
+
+  async function loadQuestions() {
+    if (!db) { setLoading(false); return }
+    setLoading(true)
+    try {
+      const snap = await getDocs(query(collection(db, 'questionBank'), orderBy('question')))
+      setQuestions(snap.docs.map(d => ({ id: d.id, ...d.data() } as Question)))
+      setError('')
+    } catch (e) { setError(e instanceof Error ? e.message : 'De vragenbank kon niet worden geladen.') }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { void loadQuestions() }, [db])
+
+  async function addStarterSet() {
+    if (!db || busy) return
+    setBusy(true); setError(''); setMessage('')
+    try {
+      const existing = new Set(questions.map(q => q.question.trim().toLocaleLowerCase('nl-NL')))
+      const missing = starterQuestions.filter(q => {
+        const key = q.question.trim().toLocaleLowerCase('nl-NL')
+        if (existing.has(key)) return false
+        existing.add(key)
+        return true
+      })
+      if (missing.length) {
+        const batch = writeBatch(db)
+        for (const q of missing) {
+          batch.set(doc(collection(db, 'questionBank')), { ...q, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), schemaVersion: 1 })
+        }
+        await batch.commit()
+      }
+      await loadQuestions()
+      setMessage(`${missing.length} nieuwe vragen toegevoegd. Alles staat op concept en is nog niet beschikbaar voor spelers.`)
+    } catch (e) { setError(e instanceof Error ? e.message : 'De startset kon niet worden toegevoegd.') }
+    finally { setBusy(false) }
+  }
+  async function addQuestion() {
+    if (!db || busy) return
+    const options = draft.options.map(x => x.trim()).filter(Boolean)
+    if (!draft.question.trim() || options.length < 2 || !draft.correctAnswer.trim() || !options.includes(draft.correctAnswer.trim()) || !draft.sourceTitle.trim() || !/^https:\/\//.test(draft.sourceUrl.trim())) {
+      setError('Vul de vraag, minimaal twee antwoordopties, het juiste antwoord en een geldige HTTPS-bron in.'); return
+    }
+    setBusy(true); setError(''); setMessage('')
+    try {
+      await addDoc(collection(db, 'questionBank'), { ...draft, question: draft.question.trim(), options, correctAnswer: draft.correctAnswer.trim(), explanation: draft.explanation.trim(), sourceTitle: draft.sourceTitle.trim(), sourceUrl: draft.sourceUrl.trim(), status: 'draft', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), schemaVersion: 1 })
+      setDraft({ question: '', options: ['', '', '', ''], correctAnswer: '', explanation: '', category: 'Artiesten', difficulty: 'Gemiddeld', sourceTitle: '', sourceUrl: '', editionScope: 'Permanent' })
+      setShowForm(false); await loadQuestions(); setMessage('Vraag opgeslagen als concept.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'De vraag kon niet worden opgeslagen.') }
+    finally { setBusy(false) }
+  }
+  async function changeStatus(q: Question, status: QuestionStatus) {
+    if (!db || busy) return
+    setBusy(true); setError('')
+    try { await updateDoc(doc(db, 'questionBank', q.id), { status, updatedAt: serverTimestamp() }); await loadQuestions() }
+    catch (e) { setError(e instanceof Error ? e.message : 'Status kon niet worden gewijzigd.') }
+    finally { setBusy(false) }
+  }
+  async function removeQuestion(q: Question) {
+    if (!db || busy || !window.confirm(`Vraag definitief verwijderen?\n\n${q.question}`)) return
+    setBusy(true); setError('')
+    try { await deleteDoc(doc(db, 'questionBank', q.id)); await loadQuestions(); setMessage('Vraag verwijderd.') }
+    catch (e) { setError(e instanceof Error ? e.message : 'Vraag kon niet worden verwijderd.') }
+    finally { setBusy(false) }
+  }
+
+  const filtered = useMemo(() => questions.filter(q => (statusFilter === 'all' || q.status === statusFilter) && `${q.question} ${q.category} ${q.sourceTitle}`.toLocaleLowerCase('nl-NL').includes(search.toLocaleLowerCase('nl-NL'))), [questions, statusFilter, search])
+  const count = (status: QuestionStatus) => questions.filter(q => q.status === status).length
+
+  return <div className="question-bank-admin">
+    <div className="question-bank-intro"><div><div className="eyebrow"><BookOpen size={14}/> CONTENTLAB · ALLEEN BEHEER</div><h3>Vragenbank – contentvoorraad</h3><p className="muted">Verzamel en controleer vragen over de Top 2000, nummers en artiesten. De importset bevat {starterQuestions.length} startvragen. Nieuwe vragen worden standaard als concept opgeslagen. Er is nog geen spelersweergave, weekplanning, score of challenge actief.</p></div><span className="neutral-tag">BEHEER PRIVÉ</span></div>
+    <div className="question-bank-stats"><div><strong>{questions.length}</strong><small>Totaal</small></div><div><strong>{count('draft')}</strong><small>Concept</small></div><div><strong>{count('approved')}</strong><small>Goedgekeurd</small></div><div><strong>{count('archived')}</strong><small>Gearchiveerd</small></div></div>
+    <div className="question-bank-sources"><strong>Bronnenbeleid</strong><p><b>NPO Radio 2</b> is de primaire bron voor Top 2000-regels, de officiële editiehistorie en gepubliceerde artiestenstatistieken. Vragen over posities en eerste verschijningen zijn afgeleid van het meegeleverde historische projectoverzicht (1999–2025); de uitleg benoemt dat expliciet, zodat dit niet wordt verward met releasejaren. Voor aanvullende artiestenmetadata blijven <b>MusicBrainz</b> en <b>Wikidata</b> mogelijke controlebronnen. Iedere vraag heeft een bronlink en toelichting. De vragen zijn zelf geformuleerd en geen overgenomen quizvragen. Let op: het projectbestand bevat 4.925 unieke rijen, terwijl een NPO-artikel voor 2025 4.927 nummers noemt; daarom gebruiken we geen vragen over het totale aantal unieke nummers totdat die twee ontbrekende records zijn uitgezocht.</p><div className="question-source-links"><a href={NPO_STATS} target="_blank" rel="noreferrer">NPO Top 2000-statistieken <ExternalLink size={12}/></a><a href={NPO_FAQ} target="_blank" rel="noreferrer">NPO veelgestelde vragen <ExternalLink size={12}/></a><a href={NPO_HOF} target="_blank" rel="noreferrer">NPO hofleveranciers 2025 <ExternalLink size={12}/></a><a href="https://musicbrainz.org/doc/MusicBrainz_API" target="_blank" rel="noreferrer">MusicBrainz API <ExternalLink size={12}/></a><a href="https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service" target="_blank" rel="noreferrer">Wikidata SPARQL <ExternalLink size={12}/></a></div></div>
+    <div className="question-bank-toolbar"><label className="search-box"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Zoek vragen of bron…"/></label><select value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)}><option value="all">Alle statussen</option><option value="draft">Concept</option><option value="approved">Goedgekeurd</option><option value="archived">Gearchiveerd</option></select><button className="sell-button" onClick={() => setShowForm(v => !v)}><Plus size={14}/> Eigen vraag</button><button className="buy-button" disabled={busy} onClick={() => void addStarterSet()}>Importeer {starterQuestions.length} conceptvragen</button></div>
+    {message && <div className="notice success import-notice">{message}</div>}{error && <div className="notice error import-notice">{error}</div>}
+    {showForm && <div className="question-editor"><h4>Nieuwe vraag toevoegen</h4><label>Vraag<input value={draft.question} onChange={e => setDraft(d => ({...d, question:e.target.value}))} placeholder="Bijvoorbeeld: Welke band bracht…?"/></label><div className="question-option-grid">{draft.options.map((option,i)=><label key={i}>Antwoord {i+1}<input value={option} onChange={e => setDraft(d => ({...d, options:d.options.map((v,j)=>j===i?e.target.value:v)}))}/></label>)}</div><label>Juiste antwoord<select value={draft.correctAnswer} onChange={e => setDraft(d => ({...d,correctAnswer:e.target.value}))}><option value="">Kies het juiste antwoord…</option>{draft.options.filter(x=>x.trim()).map(x=><option key={x} value={x.trim()}>{x}</option>)}</select></label><label>Toelichting<textarea value={draft.explanation} onChange={e => setDraft(d => ({...d,explanation:e.target.value}))} rows={2}/></label><div className="question-option-grid"><label>Categorie<select value={draft.category} onChange={e => setDraft(d => ({...d,category:e.target.value as Question['category']}))}><option>Artiesten</option><option>Top 2000</option><option>Nummers</option><option>Muziekgeschiedenis</option></select></label><label>Moeilijkheid<select value={draft.difficulty} onChange={e => setDraft(d => ({...d,difficulty:e.target.value as Question['difficulty']}))}><option>Makkelijk</option><option>Gemiddeld</option><option>Moeilijk</option></select></label><label>Geldigheid<select value={draft.editionScope} onChange={e => setDraft(d => ({...d,editionScope:e.target.value}))}><option>Permanent</option><option>Editiehistorie</option><option>T/m 2025</option><option>Top 2000 2026</option></select></label></div><div className="question-option-grid"><label>Bronnaam<input value={draft.sourceTitle} onChange={e => setDraft(d => ({...d,sourceTitle:e.target.value}))} placeholder="Naam van de bron"/></label><label>Bron-URL (https)<input value={draft.sourceUrl} onChange={e => setDraft(d => ({...d,sourceUrl:e.target.value}))} placeholder="https://…"/></label></div><div className="question-editor-actions"><button className="sell-button" onClick={() => setShowForm(false)}>Annuleren</button><button className="buy-button" disabled={busy} onClick={() => void addQuestion()}>Opslaan als concept</button></div></div>}
+    {loading ? <div className="chart-empty">Vragenbank laden…</div> : filtered.length ? <div className="question-list">{filtered.map(q => <article className="question-card" key={q.id}><div className="question-card-top"><div><span className="question-meta">{q.category} · {q.difficulty} · {q.editionScope}</span><h4>{q.question}</h4></div><select aria-label={`Status van ${q.question}`} value={q.status} disabled={busy} onChange={e => void changeStatus(q,e.target.value as QuestionStatus)}><option value="draft">Concept</option><option value="approved">Goedgekeurd</option><option value="archived">Gearchiveerd</option></select></div><ol type="A">{q.options.map((o,i)=><li className={o===q.correctAnswer?'is-correct':''} key={`${q.id}-${i}`}>{o}{o===q.correctAnswer?' ✓':''}</li>)}</ol>{q.explanation && <p className="muted question-explanation">{q.explanation}</p>}<div className="question-card-foot"><a href={q.sourceUrl} target="_blank" rel="noreferrer">{q.sourceTitle} <ExternalLink size={12}/></a><button className="text-action" disabled={busy} onClick={() => void removeQuestion(q)}><Trash2 size={13}/> Verwijderen</button></div></article>)}</div> : <div className="chart-empty">{questions.length ? 'Geen vragen gevonden met deze filters.' : 'De vragenbank is nog leeg. Importeer de conceptvragen om te beginnen.'}</div>}
+    <p className="chart-disclaimer">Goedgekeurd betekent alleen dat de vraag inhoudelijk is nagekeken. Het publiceert niets naar spelers. Publicatie en wekelijkse challenges worden pas in een latere release gebouwd na jouw expliciete akkoord.</p>
+  </div>
+}

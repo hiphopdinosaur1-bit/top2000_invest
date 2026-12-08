@@ -113,3 +113,108 @@ export function formatTrendDirection(direction: TrendForecast['direction']): str
 export function trendColor(direction: TrendForecast['direction']): 'positive' | 'negative' | 'neutral' {
   return direction === 'stijgend' ? 'positive' : direction === 'dalend' ? 'negative' : 'neutral'
 }
+
+
+export type BacktestMetric = {
+  samples: number
+  coveragePercent: number
+  meanAbsoluteError: number | null
+  medianAbsoluteError: number | null
+  within100: number | null
+  within250: number | null
+  within500: number | null
+}
+
+export type ForecastBacktest = {
+  startYear: number
+  endYear: number
+  targetYears: number[]
+  targetPresentTrackYears: number
+  eligibleTrackYears: number
+  baseline: BacktestMetric
+  recent: BacktestMetric
+  allTime: BacktestMetric
+}
+
+let cachedBacktest: ForecastBacktest | null = null
+
+function backtestRegression(points: RankPoint[], targetYear: number): number | null {
+  if (points.length < 2) return null
+  const meanX = points.reduce((sum, point) => sum + point.year, 0) / points.length
+  const meanY = points.reduce((sum, point) => sum + point.rank, 0) / points.length
+  const denominator = points.reduce((sum, point) => sum + (point.year - meanX) ** 2, 0)
+  if (!denominator) return clampRank(meanY)
+  const slope = points.reduce((sum, point) => sum + (point.year - meanX) * (point.rank - meanY), 0) / denominator
+  return clampRank(meanY + slope * (targetYear - meanX))
+}
+
+function summariseBacktest(errors: number[], targetPresentTrackYears: number): BacktestMetric {
+  if (!errors.length) {
+    return { samples: 0, coveragePercent: 0, meanAbsoluteError: null, medianAbsoluteError: null, within100: null, within250: null, within500: null }
+  }
+  const sorted = [...errors].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  const median = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
+  const percentage = (limit: number) => Math.round(errors.filter(error => error <= limit).length / errors.length * 100)
+  return {
+    samples: errors.length,
+    coveragePercent: targetPresentTrackYears ? Math.round(errors.length / targetPresentTrackYears * 100) : 0,
+    meanAbsoluteError: Math.round(errors.reduce((sum, error) => sum + error, 0) / errors.length),
+    medianAbsoluteError: Math.round(median),
+    within100: percentage(100),
+    within250: percentage(250),
+    within500: percentage(500)
+  }
+}
+
+/**
+ * Walk-forward test: every target year is predicted using only earlier years.
+ * It scores only tracks that actually appeared in the target edition; it does
+ * not estimate the probability that a track drops out of the Top 2000.
+ */
+export function getForecastBacktest(): ForecastBacktest {
+  if (cachedBacktest) return cachedBacktest
+  const ascendingYears = [...data.years].sort((a, b) => a - b)
+  const targetYears = ascendingYears.slice(-10)
+  const errors = { baseline: [] as number[], recent: [] as number[], allTime: [] as number[] }
+  let targetPresentTrackYears = 0
+  let eligibleTrackYears = 0
+
+  for (const targetYear of targetYears) {
+    const targetIndex = data.years.indexOf(targetYear)
+    if (targetIndex < 0) continue
+    for (const row of data.rows) {
+      const actual = row[3][targetIndex]
+      if (typeof actual !== 'number' || actual < 1 || actual > 2000) continue
+      targetPresentTrackYears++
+      const points = ascendingYears
+        .filter(year => year < targetYear)
+        .map(year => ({ year, rank: row[3][data.years.indexOf(year)] }))
+        .filter((point): point is RankPoint => typeof point.rank === 'number' && point.rank >= 1 && point.rank <= 2000)
+      if (points.length < 2) continue
+      eligibleTrackYears++
+
+      const latestRank = points[points.length - 1].rank
+      errors.baseline.push(Math.abs(latestRank - actual))
+
+      const allTimePrediction = backtestRegression(points, targetYear)
+      if (allTimePrediction !== null) errors.allTime.push(Math.abs(allTimePrediction - actual))
+
+      const recentPoints = points.filter(point => point.year >= targetYear - 5)
+      const recentPrediction = backtestRegression(recentPoints, targetYear)
+      if (recentPrediction !== null) errors.recent.push(Math.abs(recentPrediction - actual))
+    }
+  }
+
+  cachedBacktest = {
+    startYear: targetYears[0] ?? Math.max(...data.years),
+    endYear: targetYears[targetYears.length - 1] ?? Math.max(...data.years),
+    targetYears,
+    targetPresentTrackYears,
+    eligibleTrackYears,
+    baseline: summariseBacktest(errors.baseline, targetPresentTrackYears),
+    recent: summariseBacktest(errors.recent, targetPresentTrackYears),
+    allTime: summariseBacktest(errors.allTime, targetPresentTrackYears)
+  }
+  return cachedBacktest
+}
