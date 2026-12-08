@@ -36,3 +36,10 @@
 - `npm install` liep vast op de omgevingslimiet; dependencies konden niet worden geïnstalleerd.
 - Volledige `npm run build`, Vite-bundling, Firestore Emulator en live Firebase zijn daarom niet gevalideerd.
 - `npm run validate:release` kon niet starten doordat de lokale `typescript`-dependency niet beschikbaar was.
+
+
+## Build-fix (follow-up)
+
+- Removed unused callback index in edition-question generation.
+- Captured the already-validated Firestore instance before the question-generation callback so TypeScript can retain the non-null type.
+- Removed two unused forecast counters that failed the strict TypeScript build.

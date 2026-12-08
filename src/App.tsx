@@ -1207,11 +1207,12 @@ export default function App() {
       if (faller) questionSpecs.push({ key:'biggest-faller', question:`Welk nummer daalde in ${editionYear} het sterkst ten opzichte van de vorige editie?`, target:faller, explanation:`${faller.title} – ${faller.artist} daalde van #${faller.matchRank} naar #${faller.rank}, een verlies van ${faller.rank - faller.matchRank!} plaatsen.`, difficulty:'Moeilijk' })
       const highestNewEntry = importedTracks.filter(track => track.matchStatus === 'new').sort((a,b) => a.rank-b.rank)[0]
       if (highestNewEntry) questionSpecs.push({ key:'highest-new-entry', question:`Welk nummer is de hoogste nieuwe binnenkomer in de Top 2000 van ${editionYear}?`, target:highestNewEntry, explanation:`${highestNewEntry.title} – ${highestNewEntry.artist} is als nieuwe notering opgenomen op positie #${highestNewEntry.rank}.`, difficulty:'Gemiddeld' })
-      questionSpecs.forEach((spec, index) => {
+      const firestore = db
+      questionSpecs.forEach(spec => {
         const correct = `${spec.target.title} – ${spec.target.artist}`
         const distractors = importedTracks.filter(track => track.rank !== spec.target.rank).sort((a,b) => Math.abs(a.rank-spec.target.rank)-Math.abs(b.rank-spec.target.rank)).slice(0,3).map(track => `${track.title} – ${track.artist}`)
         const options = [correct, ...distractors].sort((a,b) => a.localeCompare(b, 'nl-NL'))
-        questionBatch.set(doc(db, 'questionBank', `auto-${editionId}-${spec.key}`), {
+        questionBatch.set(doc(firestore, 'questionBank', `auto-${editionId}-${spec.key}`), {
           question:spec.question, options, correctAnswer:correct, explanation:spec.explanation,
           category:'Top 2000', difficulty:spec.difficulty, sourceTitle:`Geüploade Top 2000-lijst ${editionYear}`,
           sourceUrl:'https://www.nporadio2.nl/top2000', status:'draft', editionScope:`Editie ${editionYear}`, editionYear,

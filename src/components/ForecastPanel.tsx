@@ -40,12 +40,10 @@ export default function ForecastPanel({ holdings, tracks, activeEdition, activeE
     if (selectedForecast.allTime.rank !== null || selectedForecast.recent.rank !== null) data.push({ year: String(selectedForecast.targetYear), allTime: selectedForecast.allTime.rank ?? undefined, recent: selectedForecast.recent.rank ?? undefined })
     return data
   }, [selectedForecast])
-  const exactHistoricalMatches = portfolioForecasts.filter(row => row.forecast.matchedHistoricalData).length
   const historicalCoverage = useMemo(() => tracks.filter(hasHistoricalMatch).length, [tracks])
   const trendByRank = useMemo(() => new Map((trendSnapshot?.rows ?? []).map(row => [row.rank, row])), [trendSnapshot])
   const selectedTrend = selectedTrack ? trendByRank.get(selectedTrack.rank) ?? null : null
   const trendMatchedCount = trendSnapshot?.rows.filter(row => row.appleRank !== null || row.deezerRank !== null).length ?? 0
-  const googleContextCount = trendSnapshot?.rows.filter(row => row.googleTrend).length ?? 0
   const isNewTrendModel = trendSnapshot?.model === 'cross-source-chart-presence-v2'
   const projectedPositions = portfolioForecasts.map(({ holding, forecast }) => {
     const rank = forecast.recent.rank ?? forecast.allTime.rank
