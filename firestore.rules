@@ -64,6 +64,10 @@ service cloud.firestore {
       return !exists(/databases/$(database)/documents/players/$(request.auth.uid))
         || get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('isBlocked', false) != true;
     }
+    function portfolioLimit() {
+      let quizPath = /databases/$(database)/documents/quizProfiles/$(request.auth.uid);
+      return 25 + (exists(quizPath) ? get(quizPath).data.get('purchasedSlots', 0) : 0);
+    }
     function validPortfolioPurchase() {
       let oldHoldings = resource.data.holdings;
       let newHoldings = request.resource.data.holdings;
@@ -91,7 +95,7 @@ service cloud.firestore {
         && getAfter(ledgerPath).data.at == purchase.at
         && getAfter(ledgerPath).data.title == holding.title
         && getAfter(ledgerPath).data.artist == holding.artist
-        && oldHoldings.size() < 25 && newHoldings.size() <= 25
+        && oldHoldings.size() < portfolioLimit() && newHoldings.size() <= portfolioLimit()
         && newHoldings.size() == oldHoldings.size() + 1
         && newHoldings.diff(oldHoldings).affectedKeys().hasOnly([rankKey]) && newHoldings.diff(oldHoldings).affectedKeys().hasAll([rankKey])
         && !oldHoldings.keys().hasAny([rankKey])
@@ -230,9 +234,13 @@ service cloud.firestore {
     }
     match /settings/{settingId} { allow read: if signedIn(); allow write: if isAdmin(); }
     match /genreIndexBuckets/{bucketId} { allow read: if signedIn(); allow create, update, delete: if isAdmin(); }
-    match /musicTrendSnapshots/{editionId} { allow read: if signedIn(); allow create, update, delete: if isAdmin(); }
     // Question bank is strictly admin-only until a separately approved player release.
     match /questionBank/{questionId} { allow read, create, update, delete: if isAdmin(); }
+    // Quizvoortgang wordt uitsluitend via de server-API bijgewerkt.
+    match /quizProfiles/{uid} { allow read: if isOwner(uid) || isAdmin(); allow write: if false; }
+    match /quizWeeks/{weekId} { allow read, write: if isAdmin(); }
+    match /quizAttempts/{attemptId} { allow read: if isAdmin() || (signedIn() && attemptId.matches('^' + request.auth.uid + '_.*$')); allow write: if false; }
+    match /quizCheckins/{checkinId} { allow read: if isAdmin() || (signedIn() && checkinId.matches('^' + request.auth.uid + '_.*$')); allow write: if false; }
     // Wildcardresultaten zijn zichtbaar voor de betreffende speler en beheer; alleen beheer kan ze vastleggen.
     match /wildcardResults/{resultId} {
       allow read: if isAdmin() || (signedIn() && resource.data.playerId == request.auth.uid);
@@ -257,6 +265,7 @@ service cloud.firestore {
     match /portfolioHistory/{uid}/editions/{editionId} {
       allow read: if isOwner(uid) || isAdmin();
       allow create, update, delete: if isAdmin();
+      match /transactions/{transactionId} { allow read: if isOwner(uid) || isAdmin(); allow create, update, delete: if isAdmin(); }
     }
     match /transactions/{transactionId} {
       allow read: if signedIn() && (resource.data.playerId == request.auth.uid || isAdmin());

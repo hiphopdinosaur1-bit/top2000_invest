@@ -166,7 +166,7 @@ export default function WildcardPanel({ db, playerId, activeEdition, tracks, sub
           <div className="wildcard-form-footer"><small>{existing ? 'Je kunt je wildcard nog wijzigen zolang de inzending openstaat.' : 'Je kunt je wildcard na opslaan nog wijzigen zolang de inzending openstaat.'}</small><button className="buy-button" type="submit" disabled={busy || matchesCurrentList || !title.trim() || !artist.trim() || !predictedRank}>{busy ? 'Opslaan…' : existing ? 'Wildcard bijwerken' : 'Wildcard insturen'}</button></div>
         </form>
       )}
-      <p className="chart-disclaimer">Je wildcard is niet zichtbaar voor andere spelers; beheer heeft toegang voor controle. De inzending verandert niets aan je saldo, je 25 portfolio-plekken of je bestaande aankopen.</p>
+      <p className="chart-disclaimer">Je wildcard is niet zichtbaar voor andere spelers; beheer heeft toegang voor controle. De inzending verandert niets aan je saldo, je portfolio-capaciteit of je bestaande aankopen.</p>
     </section>
   )
 }

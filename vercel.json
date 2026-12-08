@@ -1,6 +1,13 @@
 {
   "functions": {
-    "api/music-trends-cron.ts": { "maxDuration": 60 }
+    "api/quiz.ts": {
+      "maxDuration": 20
+    }
   },
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
 }

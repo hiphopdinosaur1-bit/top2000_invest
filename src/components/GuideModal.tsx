@@ -21,16 +21,16 @@ const pages = [
   {
     eyebrow: 'JE PORTFOLIO',
     visual: 'collection',
-    title: 'Kies maximaal 25 platen.',
-    intro: 'Je kunt maximaal 25 verschillende nummers tegelijk bezitten. Ieder nummer kan maar één keer in je portfolio staan.',
-    bullets: ['De basisprijs is 2.001 min de notering. Nummer #1 kost dus 2.000 punten; nummer #2.000 kost 1 punt.', 'Tijdens de opstartfase betaalt iedereen 100% van de basisprijs. Daarna kan per seizoen een hoger aankooppercentage gelden.', 'De markt blijft het hele jaar open zolang het spel actief is. De limiet van 25 geldt voor nieuwe aankopen.']
+    title: 'Bouw je platenkast.',
+    intro: 'Je begint met ruimte voor 25 verschillende nummers. Met Quizpunten kun je permanent extra plekken vrijspelen. Ieder nummer kan maar één keer in je portfolio staan.',
+    bullets: ['De basisprijs is 2.001 min de notering. Nummer #1 kost dus 2.000 punten; nummer #2.000 kost 1 punt.', 'Tijdens de opstartfase betaalt iedereen 100% van de basisprijs. Daarna kan per seizoen een hoger aankooppercentage gelden.', 'De markt blijft het hele jaar open zolang het spel actief is. Je begint met 25 plekken; vrijgespeelde Quizplekken komen daar bovenop.']
   },
   {
     eyebrow: 'WAARDERING & VERKOOP',
     visual: 'value',
-    title: 'De nieuwe lijst bepaalt de koers.',
-    intro: 'Na de jaarlijkse uitslag worden portefeuilles opnieuw gewaardeerd op basis van de nieuwe noteringen. Een lagere notering betekent een hogere puntenwaarde.',
-    bullets: ['Een nummer dat uit de Top 2000 verdwijnt, krijgt bij de jaarovergang geen actieve waarde meer.', 'Verkoop je een positie, dan ontvang je 90% van de oorspronkelijke aankoopprijs. Niet 90% van de actuele marktwaarde.', 'Je transacties blijven zichtbaar in je persoonlijke transactieoverzicht.']
+    title: 'Iedere editie begint opnieuw.',
+    intro: 'Bij de jaarovergang wordt je oude platenkast met saldo en transacties bewaard in je persoonlijke geschiedenis. Voor de nieuwe lijst begin je met 10.000 punten en een lege platenkast.',
+    bullets: ['Iedere speler begint met dezelfde uitgangspositie.', 'Je vorige edities blijven zichtbaar onder Mijn platenkast.', 'Verkoop je een positie binnen de huidige editie, dan ontvang je 90% van de oorspronkelijke aankoopprijs.']
   },
   {
     eyebrow: 'HET HANDELSSEIZOEN',
@@ -44,7 +44,7 @@ const pages = [
     visual: 'forecast',
     title: 'Kijk verder dan de laatste notering.',
     intro: 'De prognosetool vergelijkt de volledige historische ontwikkeling met de recente trend over vijf jaar. Het blijft een statistische indicatie, geen garantie voor de volgende lijst.',
-    bullets: ['Gebruik de prognose om nummers in je portfolio te vergelijken.', 'De vraagbank is in ontwikkeling: wekelijkse muziekvragen, chronologische vergelijkingen, Top 2000-kennis en audioherkenning.', 'Ideeën of opmerkingen? Mail naar roykienhuis@hotmail.com.']
+    bullets: ['Gebruik de prognose om nummers in je portfolio te vergelijken.', 'Beantwoord iedere week een muziekquiz, bouw je streak op en wissel Quizpunten in voor extra portfolio-plekken.', 'Ideeën of opmerkingen? Mail naar roykienhuis@hotmail.com.']
   }
 ]
 
@@ -59,7 +59,7 @@ export default function GuideModal({ step, preview = false, onClose, onBack, onN
       <div className="guide-page-count">{step + 1} / {pages.length}{preview ? ' · preview voor beheerder' : ''}</div>
       <div className={`guide-visual guide-visual-${page.visual}`} aria-hidden="true">
         {page.visual === 'portfolio' && <><div className="guide-visual-disc"><Disc3 size={52}/><Music2 size={22}/></div><div className="guide-visual-stat"><span>STARTKAPITAAL</span><strong>10.000 pt</strong><small>Jouw eerste portfolio</small></div></>}
-        {page.visual === 'collection' && <><div className="guide-record-stack"><Disc3/><Disc3/><Disc3/></div><div className="guide-visual-stat"><span>PLATENKAST</span><strong>0 / 25</strong><small>Kies je favoriete nummers</small></div></>}
+        {page.visual === 'collection' && <><div className="guide-record-stack"><Disc3/><Disc3/><Disc3/></div><div className="guide-visual-stat"><span>PLATENKAST</span><strong>0 / 25+</strong><small>Kies je favoriete nummers</small></div></>}
         {page.visual === 'value' && <><div className="guide-visual-chart"><i/><i/><i/><i/><i/><TrendingUp size={28}/></div><div className="guide-visual-stat"><span>JAAROVERGANG</span><strong>Nieuwe koers</strong><small>De nieuwe lijst bepaalt de waarde</small></div></>}
         {page.visual === 'season' && <><div className="guide-calendar"><CalendarDays size={42}/><b>DEC · JAN</b><span>HANDELSSEIZOEN</span></div><div className="guide-visual-stat"><span>MARKTSTATUS</span><strong>Seizoensregeling</strong><small>Kooppercentages veranderen</small></div></>}
         {page.visual === 'forecast' && <><div className="guide-visual-chart guide-visual-forecast"><i/><i/><i/><i/><i/><Activity size={28}/></div><div className="guide-visual-stat"><span>VOORUITKIJKEN</span><strong>Historie + momentum</strong><small>Een indicatie, geen garantie</small></div></>}

@@ -64,16 +64,19 @@ export async function buyTrack(uid: string, track: Track) {
   }
 
   const ref = doc(db, 'portfolios', uid)
+  const quizProfileRef = doc(db, 'quizProfiles', uid)
   const transactionRef = doc(collection(db, 'transactions'))
   await runTransaction(db, async (transaction) => {
     const { purchasePercent } = await getTradeSettings(transaction)
+    const quizProfileSnapshot = await transaction.get(quizProfileRef)
+    const portfolioCapacity = MAX_PORTFOLIO_SIZE + (quizProfileSnapshot.exists() ? Math.max(0, Number(quizProfileSnapshot.data().purchasedSlots || 0)) : 0)
     const purchasePrice = calculatePurchasePrice(track.price, purchasePercent)
     const snapshot = await transaction.get(ref)
     if (!snapshot.exists()) throw new Error('Je portfolio is nog niet aangemaakt. Vernieuw de pagina en probeer opnieuw.')
     const portfolio = snapshot.data() as Portfolio
     const key = String(track.rank)
     if (portfolio.holdings?.[key]) throw new Error('Je hebt dit nummer al in je portfolio.')
-    if (Object.keys(portfolio.holdings ?? {}).length >= MAX_PORTFOLIO_SIZE) throw new Error(`Je portfolio is vol. Je kunt maximaal ${MAX_PORTFOLIO_SIZE} nummers bezitten.`)
+    if (Object.keys(portfolio.holdings ?? {}).length >= portfolioCapacity) throw new Error(`Je portfolio is vol. Je kunt maximaal ${portfolioCapacity} nummers bezitten.`)
     if (portfolio.cash < purchasePrice) throw new Error('Je hebt onvoldoende vrij saldo voor dit nummer.')
 
     const at = Date.now()

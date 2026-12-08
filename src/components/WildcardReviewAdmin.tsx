@@ -42,7 +42,9 @@ export default function WildcardReviewAdmin({ db, editionId, editionName, year, 
           getDocs(collection(db, 'players')),
         ])
         if (cancelled) return
-        const list = chunks.docs.flatMap(chunk => (chunk.data().items ?? []) as Track[]).sort((a,b) => a.rank-b.rank)
+        let list = chunks.docs.flatMap(chunk => (chunk.data().items ?? []) as Track[])
+        if (!chunks.empty) list = list.sort((a,b) => a.rank-b.rank)
+        else { const legacy = await getDocs(collection(db, 'editions', editionId, 'tracks')); list = legacy.docs.map(track => track.data() as Track).sort((a,b)=>a.rank-b.rank) }
         setTracks(list)
         setSubmissions(wildcardSnap.docs.map(s => ({ id:s.id, ...(s.data() as Omit<WildcardSubmission,'id'>) })).filter(x => x.targetYear === year).sort((a,b)=>a.predictedRank-b.predictedRank))
         setPlayers(Object.fromEntries(playerSnap.docs.map(p => [p.id, String(p.data().displayName || 'Onbekende speler')])))

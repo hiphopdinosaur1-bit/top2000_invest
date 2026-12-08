@@ -1,8 +1,8 @@
 # Top 2000 Beleggingsspel
 
-Actuele release: **v21.0.1**. Zie `BUILD-NOTES-v21.0.0.md` voor de prognose-indeling, automatische trends, albumhoesindex, transactiebescherming, seizoensplanning en verplichte configuratiestappen.
+Actuele release: **v21.4.0**. Zie `BUILD-NOTES-v21.4.0.md` voor de nieuwe beheerindeling, zelfstandige wildcard-inbox, wekelijkse Quiz, jaararchieven, lege startportefeuilles en historische prognosebronnen.
 
-Voor een snelle projectcontrole na installatie van de dependencies: `npm run validate:release`.
+Voor een snelle projectcontrole na installatie van de dependencies: `npm run validate:release`. Publiceer na iedere release ook `firestore.rules`; voor de Quiz-API moeten de Firebase-omgevingsvariabelen uit `BUILD-NOTES-v21.4.0.md` beschikbaar zijn in Vercel.
 
 ## Versiegeschiedenis en automatische genre-fallback
 
@@ -20,7 +20,7 @@ Chosic heeft geen bevestigde openbare API voor geautomatiseerde genre-opvraging.
 
 ## Projectbeschrijving
 
-Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. De app wordt gehost op Vercel, de broncode staat op GitHub en Firebase verzorgt e-mail-link-authenticatie en Firestore.
+Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. De app wordt gehost op Vercel, de broncode staat op GitHub en Firebase verzorgt authenticatie en Firestore. Elke nieuwe editie start met 10.000 punten en een lege platenkast; vorige jaargangen blijven als archief zichtbaar. De prognose gebruikt historische Top 2000-noteringen en toont de gebruikte bronvermelding.
 
 
 
@@ -92,7 +92,7 @@ v20.0.0 bouwt voort op v19.3.0 en behoudt genrebeheer, handmatige correcties, au
 
 ## Historische basis en v18.8.0
 
-De huidige app bevat multiplayer, portfolio's, groepsranglijst, beheer, Excel-import en jaarlijkse herwaardering. De oorspronkelijke 2025-lijst is de ingebouwde startdataset.
+De huidige app bevat multiplayer, portfolio's, groepsranglijst, beheer, Excel-import, jaargangarchieven en wekelijkse quizprogressie. De oorspronkelijke 2025-lijst is de ingebouwde startdataset.
 
 **Nieuw in v18.8.0 – permanente genre-index:**
 - MusicBrainz-integratie zonder betaalde API of API-sleutel.
