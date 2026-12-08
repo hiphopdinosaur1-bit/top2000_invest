@@ -116,7 +116,10 @@ export default function GuideModal({ step, preview = false, onClose, onBack, onN
       <div className="guide-steps">{page.bullets.map((bullet, index) => <div key={`${step}-${index}`}><b>{String(index + 1).padStart(2, '0')}</b><span><strong>{bullet}</strong></span></div>)}</div>
       {page.rule && <div className="guide-example"><strong>Onthoud dit</strong><span>{page.rule}</span></div>}
       <div className="guide-example guide-practice"><strong>{page.tryTitle}</strong><span>{page.tryText}</span><small>Je bevindt je nu op dit scherm. Kijk rond en probeer functies gerust uit; de rondleiding blijft open.</small></div>
-      {finalPage && <div className="guide-example guide-finish-help"><strong>Later nog eens uitleg nodig?</strong><span>Na afloop kun je de rondleiding altijd opnieuw openen via het vraagteken (?) rechtsboven.</span></div>}
+      {finalPage && <>
+        <div className="guide-example guide-finish-help"><strong>Later nog eens uitleg nodig?</strong><span>Na afloop kun je de rondleiding altijd opnieuw openen via het vraagteken (?) rechtsboven.</span></div>
+        <div className="guide-example guide-quiz-preview"><strong>Vanaf week 1: wekelijkse Top 2000-quiz</strong><span>We werken aan een quiz met wekelijkse opdrachten waarmee je in de toekomst extra spelkapitaal kunt verdienen. De bedoeling is om vanaf de eerste speelweek met de wekelijkse opdrachten te starten. De precieze spelregels, beloningen en werking maken we later bekend.</span><span>De quiz put uit een grote vragenbank. Vragen worden zo verdeeld dat spelers zo min mogelijk dezelfde vragen krijgen. Daardoor blijft meedoen verrassend, ook als je regelmatig terugkomt.</span><small>Kom af en toe terug om te zien wanneer de quiz start en hoe je kunt meedoen.</small></div>
+      </>}
       <div className="guide-footer">
         <button className="sell-button" onClick={onBack} disabled={step === 0}><ArrowLeft size={15}/> Vorige</button>
         {finalPage

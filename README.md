@@ -34,3 +34,7 @@ npm run build
 - Bij de jaarovergang blijven saldo en gekochte nummers behouden. De nieuwe notering bepaalt de nieuwe waarde; een nummer dat uit de lijst verdwijnt wordt €0 waard. Er wordt geen nieuw startkapitaal uitgekeerd.
 
 De interactieve contextuele spelrondleiding navigeert spelers stap voor stap door de echte schermen, markeert het onderdeel dat wordt uitgelegd en blijft open terwijl spelers functies uitproberen. Na afloop kunnen spelers zelfstandig verder.
+
+
+## Release 21.6.3
+- Added a future-quiz announcement to the final onboarding step: weekly assignments are planned from week one, with potential in-game capital rewards, detailed rules to follow, and a large question bank designed to minimize repeated questions between players.
