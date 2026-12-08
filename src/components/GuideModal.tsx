@@ -1,5 +1,7 @@
-import { ArrowLeft, ArrowRight, CircleHelp, X, Disc3, TrendingUp, CalendarDays, Activity, Music2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CircleHelp, X, Disc3, TrendingUp, CalendarDays, Music2, Wallet, ShoppingCart, Users, ClipboardList, Trophy } from 'lucide-react'
 import { createPortal } from 'react-dom'
+
+export type GuideTab = 'overview' | 'market' | 'collection' | 'forecast' | 'wildcard' | 'badges' | 'players' | 'history'
 
 type Props = {
   step: number
@@ -8,70 +10,90 @@ type Props = {
   onBack: () => void
   onNext: () => void
   onFinish: () => void
+  onTryStep: (tab: GuideTab) => void
 }
 
-const pages = [
+const pages: Array<{
+  tab: GuideTab; eyebrow: string; visual: string; title: string; intro: string;
+  bullets: string[]; tryTitle: string; tryText: string; rule?: string
+}> = [
   {
-    eyebrow: 'JAARGANG 1 · WELKOM',
-    visual: 'portfolio',
-    title: 'Jouw smaak. Jouw portfolio.',
-    intro: 'Dit is de eerste jaargang van het vernieuwde Top 2000 Beleggingsspel. Je belegt met punten, niet met echt geld. De basis werkt; extra spelonderdelen worden in volgende releases toegevoegd.',
-    bullets: ['Begin met 10.000 punten.', 'Vergelijk je keuzes met de andere deelnemers.', 'Je kunt de website ook gewoon als muziekspeler gebruiken, zonder actief mee te beleggen.']
+    tab: 'overview', eyebrow: 'SCHERM 1 VAN 8 · OVERZICHT', visual: 'portfolio', title: 'Dit is jouw startpunt.',
+    intro: 'Op Overzicht zie je in één oogopslag hoe je ervoor staat. Je speelt met punten. Er wordt geen echt geld ingezet en je kunt geen geld opnemen.',
+    bullets: ['Een nieuw account begint met 10.000 punten. Bij een nieuwe jaargang krijg je niet opnieuw 10.000 punten.', 'Totaal vermogen = je vrije saldo + de actuele waarde van al je posities.', 'Vrij saldo is het aantal punten dat je nog kunt gebruiken om nummers te kopen.', 'Posities zijn de nummers die je bezit. Je begint met maximaal 25 verschillende nummers.'],
+    tryTitle: 'Bekijk je eigen cijfers', tryText: 'Ga naar Overzicht en vergelijk je totaal vermogen, vrije saldo en aantal posities.'
   },
   {
-    eyebrow: 'JE PORTFOLIO',
-    visual: 'collection',
-    title: 'Bouw je platenkast.',
-    intro: 'Je begint met ruimte voor 25 verschillende nummers. Met Quizpunten kun je permanent extra plekken vrijspelen. Ieder nummer kan maar één keer in je portfolio staan.',
-    bullets: ['De basisprijs is 2.001 min de notering. Nummer #1 kost dus 2.000 punten; nummer #2.000 kost 1 punt.', 'Tijdens de opstartfase betaalt iedereen 100% van de basisprijs. Daarna kan per seizoen een hoger aankooppercentage gelden.', 'De markt blijft het hele jaar open zolang het spel actief is. Je begint met 25 plekken; vrijgespeelde Quizplekken komen daar bovenop.']
+    tab: 'market', eyebrow: 'SCHERM 2 VAN 8 · NUMMER KOPEN', visual: 'market', title: 'Zoek, luister en koop.',
+    intro: 'De markt bevat de nummers uit de actieve Top 2000-lijst. Je kunt zoeken, sorteren en een nummer beluisteren voordat je beslist.',
+    bullets: ['De basisprijs is 2.001 min de notering. Voorbeeld: #1 kost 2.000 punten en #2.000 kost 1 punt.', 'De uiteindelijke koopprijs kan door de ingestelde seizoensregeling hoger zijn. Tijdens de opstartfase én in december en januari geldt 100% van de basisprijs.', 'Het actuele kooppercentage staat bovenaan in de website. De beheerder kan de seizoensinstelling aanpassen.', 'Een aankoop verlaagt je vrije saldo en neemt één plek in je portfolio in. Je kunt hetzelfde nummer niet dubbel kopen.', 'Je basislimiet is 25 verschillende nummers. Extra plekken tellen alleen mee als ze daadwerkelijk zijn vrijgespeeld. De markt blijft open zolang de beheerder het spel actief heeft.'],
+    tryTitle: 'Probeer de muziekmarkt', tryText: 'Zoek een nummer dat je kent, speel het af en gebruik het + / wachtrij-icoon om een luisterlijst op te bouwen terwijl je verder bladert. Kopen is optioneel: dat is een echte transactie en geen oefenaankoop.',
+    rule: 'Koop alleen als je genoeg vrij saldo én een vrije plek hebt. Een aankoop is een echte speltransactie, geen vrijblijvende reservering.'
   },
   {
-    eyebrow: 'WAARDERING & VERKOOP',
-    visual: 'value',
-    title: 'Je portfolio groeit mee.',
-    intro: 'Bij de jaarovergang blijven je saldo en alle gekochte nummers behouden. De nieuwe Top 2000-notering bepaalt de actuele waarde van iedere positie.',
-    bullets: ['Je bestaande cashsaldo blijft behouden; er wordt geen nieuw startkapitaal uitgekeerd.', 'Een nummer stijgt of daalt mee met zijn nieuwe notering. Staat het niet meer in de lijst, dan is het €0 waard.', 'In december en januari kun je zonder transactiekosten kopen en verkopen; bij verkoop ontvang je de volledige actuele waarde.']
+    tab: 'collection', eyebrow: 'SCHERM 3 VAN 8 · MIJN PLATENKAST', visual: 'collection', title: 'Hier staan jouw gekochte nummers.',
+    intro: 'Mijn platenkast is je eigen verzameling. Je ziet welke nummers je bezit en wat iedere positie op dit moment waard is.',
+    bullets: ['De actuele positiewaarde telt mee in je totaal vermogen, maar is geen vrij besteedbaar saldo zolang je niet verkoopt.', 'Bij verkoop buiten december en januari ontvang je 90% van de oorspronkelijke aankoopprijs.', 'In december en januari ontvang je bij verkoop de volledige actuele waarde. Er zijn dan geen transactiekosten.', 'Bij de jaarovergang blijven je gekochte nummers en je vrije saldo behouden. Er komt geen nieuw startkapitaal bij.', 'De nieuwe notering bepaalt de nieuwe positiewaarde: stijgt het nummer, dan stijgt de waarde; daalt het, dan daalt de waarde. Staat het niet meer in de lijst, dan wordt het €0 waard.'],
+    tryTitle: 'Bekijk een positie', tryText: 'Open een nummer in je platenkast en bekijk de waarde en verkoopinformatie. Je hoeft de verkoop niet te bevestigen.',
+    rule: 'Verkopen haalt het nummer uit je platenkast. De uitbetaling wordt aan je vrije saldo toegevoegd.'
   },
   {
-    eyebrow: 'HET HANDELSSEIZOEN',
-    visual: 'season',
-    title: 'De prijs verandert met het seizoen.',
-    intro: 'De automatische kalender bepaalt na de opstartfase welk aankooppercentage geldt. De beheerder kan de prijsperiode overrulen en de percentages aanpassen.',
-    bullets: ['Opstartfase: alle aankopen kosten 100% van de basisprijs, zonder toeslag.', 'December en januari: kosteloos handelen. Februari: laatste handelsmaand.', 'Maart tot en met november: buiten seizoen. De markt blijft in alle drie de perioden open zolang het spel actief is.', 'Buiten december en januari gelden de ingestelde kooppercentages en de bestaande verkoopregeling. In december en januari ontvang je bij verkoop de volledige actuele waarde.']
+    tab: 'forecast', eyebrow: 'SCHERM 4 VAN 8 · PROGNOSE', visual: 'forecast', title: 'Gebruik historie als hulpmiddel.',
+    intro: 'De prognose laat zien hoe een nummer zich in eerdere Top 2000-edities heeft ontwikkeld. Het is een hulpmiddel om te vergelijken, geen voorspelling met zekerheid.',
+    bullets: ['De lange trendlijn gebruikt de beschikbare historische jaren.', 'De recente trend legt meer nadruk op de laatste jaren.', 'Een nummer kan alsnog sterk stijgen, dalen of uit de lijst verdwijnen.', 'De prognose verandert je saldo of portfolio niet.'],
+    tryTitle: 'Vergelijk twee nummers', tryText: 'Bekijk de lange en recente trend en bedenk welk nummer volgens jou meer risico heeft.'
   },
   {
-    eyebrow: 'PROGNOSE & WAT VOLGT',
-    visual: 'forecast',
-    title: 'Kijk verder dan de laatste notering.',
-    intro: 'De prognosetool vergelijkt de volledige historische ontwikkeling met de recente trend over vijf jaar. Het blijft een statistische indicatie, geen garantie voor de volgende lijst.',
-    bullets: ['Gebruik de prognose om nummers in je portfolio te vergelijken.', 'Beantwoord iedere week een muziekquiz, bouw je streak op en wissel Quizpunten in voor extra portfolio-plekken.', 'Ideeën of opmerkingen? Mail naar roykienhuis@hotmail.com.']
+    tab: 'wildcard', eyebrow: 'SCHERM 5 VAN 8 · WILDCARD', visual: 'wildcard', title: 'Voorspel een verrassende notering.',
+    intro: 'Met een wildcard voorspel je een nummer dat volgens jou in de volgende Top 2000-lijst thuishoort. De beheerder bepaalt wanneer inzenden openstaat.',
+    bullets: ['Controleer eerst welk doeljaar bij de inzending hoort.', 'Kies een nummer en geef je voorspelde notering op.', 'Je inzending telt pas mee als deze succesvol is opgeslagen.', 'Je kunt één wildcard per jaargang insturen en aanpassen zolang de inzending openstaat. Er zijn geen puntenkosten.', 'Komt het nummer in de nieuwe lijst, dan levert een nieuwkomer minimaal 50 punten op. Hoe dichter je voorspelde notering bij de echte positie ligt, hoe hoger de beloning: exact 500, binnen 10 plaatsen 250, binnen 25 plaatsen 150, binnen 50 plaatsen 100 en anders 50 punten. Staat het nummer niet in de lijst, dan is de beloning 0.'],
+    tryTitle: 'Bekijk de wildcardpagina', tryText: 'Controleer of inzenden openstaat en lees de voorwaarden. Als de inzending gesloten is, kun je alleen de beschikbare informatie bekijken.'
+  },
+  {
+    tab: 'badges', eyebrow: 'SCHERM 6 VAN 8 · BADGES', visual: 'badges', title: 'Verdien badges door te spelen.',
+    intro: 'Badges zijn prestaties voor je muzikale keuzes en activiteiten. Ze zijn bedoeld als extra uitdaging en veranderen je saldo niet.',
+    bullets: ['Bekijk per badge wat de voorwaarde is.', 'Sommige badges zijn direct te verdienen; andere hangen af van je collectie of activiteit.', 'Een badge is een onderscheiding, geen extra punten of gegarandeerd voordeel.'],
+    tryTitle: 'Kies een doel', tryText: 'Open een badge die nog vergrendeld is en lees wat je moet doen om die te verdienen.'
+  },
+  {
+    tab: 'players', eyebrow: 'SCHERM 7 VAN 8 · DEELNEMERS', visual: 'players', title: 'Vergelijk je met de groep.',
+    intro: 'Bij Deelnemers zie je de ranglijst en de andere spelers. Je kunt een portfolio openen om te bekijken hoe iemand zijn verzameling heeft opgebouwd.',
+    bullets: ['De ranglijst vergelijkt het actuele totale vermogen: vrij saldo plus actuele positiewaarden.', 'Een hogere plek betekent op dat moment een hoger totaal vermogen.', 'Testaccounts kunnen door de beheerder buiten de openbare ranglijst worden gehouden.'],
+    tryTitle: 'Bekijk de ranglijst', tryText: 'Open een andere speler en vergelijk het aantal posities en het vrije saldo.'
+  },
+  {
+    tab: 'history', eyebrow: 'SCHERM 8 VAN 8 · MIJN TRANSACTIES', visual: 'history', title: 'Controleer wat je hebt gedaan.',
+    intro: 'Mijn transacties is je persoonlijke logboek. Hier vind je aankopen en verkopen met datum, nummer en het aantal verwerkte punten.',
+    bullets: ['Een koop verlaagt je vrije saldo; een verkoop verhoogt het.', 'Controleer hier of een transactie is verwerkt en welk bedrag is geboekt.', 'Bij een vraag of foutmelding kan de beheerder dit overzicht gebruiken om mee te kijken.'],
+    tryTitle: 'Bekijk je logboek', tryText: 'Open Mijn transacties en controleer of je eerdere aankopen en verkopen herkenbaar zijn.'
   }
 ]
 
-export default function GuideModal({ step, preview = false, onClose, onBack, onNext, onFinish }: Props) {
+export default function GuideModal({ step, preview = false, onClose, onBack, onNext, onFinish, onTryStep }: Props) {
   const page = pages[Math.max(0, Math.min(pages.length - 1, step))]
   const finalPage = step >= pages.length - 1
+  const VisualIcon = [Wallet, ShoppingCart, Disc3, TrendingUp, CalendarDays, Trophy, Users, ClipboardList][step] || Music2
   return createPortal(<div className="modal-backdrop guide-backdrop" role="presentation" onClick={onClose}>
-    <section className="player-modal guide-modal panel guide-multi-modal" role="dialog" aria-modal="true" aria-label="Introductie van het spel" onClick={event => event.stopPropagation()}>
+    <section className="player-modal guide-modal panel guide-multi-modal" role="dialog" aria-modal="true" aria-label="Rondleiding door het Top 2000 Beleggingsspel" onClick={event => event.stopPropagation()}>
       <button className="modal-close icon-button" onClick={onClose} aria-label="Sluiten"><X size={18}/></button>
       <div className="eyebrow"><CircleHelp size={14}/> {page.eyebrow}</div>
       <div className="guide-progress"><span style={{ width: `${((step + 1) / pages.length) * 100}%` }}/></div>
-      <div className="guide-page-count">{step + 1} / {pages.length}{preview ? ' · preview voor beheerder' : ''}</div>
+      <div className="guide-page-count">{step + 1} / {pages.length}{preview ? ' · beheerderstest' : ''}</div>
       <div className={`guide-visual guide-visual-${page.visual}`} aria-hidden="true">
-        {page.visual === 'portfolio' && <><div className="guide-visual-disc"><Disc3 size={52}/><Music2 size={22}/></div><div className="guide-visual-stat"><span>STARTKAPITAAL</span><strong>10.000 pt</strong><small>Jouw eerste portfolio</small></div></>}
-        {page.visual === 'collection' && <><div className="guide-record-stack"><Disc3/><Disc3/><Disc3/></div><div className="guide-visual-stat"><span>PLATENKAST</span><strong>0 / 25+</strong><small>Kies je favoriete nummers</small></div></>}
-        {page.visual === 'value' && <><div className="guide-visual-chart"><i/><i/><i/><i/><i/><TrendingUp size={28}/></div><div className="guide-visual-stat"><span>JAAROVERGANG</span><strong>Nieuwe koers</strong><small>De nieuwe lijst bepaalt de waarde</small></div></>}
-        {page.visual === 'season' && <><div className="guide-calendar"><CalendarDays size={42}/><b>DEC · JAN</b><span>HANDELSSEIZOEN</span></div><div className="guide-visual-stat"><span>MARKTSTATUS</span><strong>Seizoensregeling</strong><small>Kooppercentages veranderen</small></div></>}
-        {page.visual === 'forecast' && <><div className="guide-visual-chart guide-visual-forecast"><i/><i/><i/><i/><i/><Activity size={28}/></div><div className="guide-visual-stat"><span>VOORUITKIJKEN</span><strong>Historie + momentum</strong><small>Een indicatie, geen garantie</small></div></>}
+        <div className="guide-visual-disc"><VisualIcon size={45}/><Music2 size={20}/></div>
+        <div className="guide-visual-stat"><span>TOP 2000 SPELUITLEG</span><strong>{page.title}</strong><small>Stap {step + 1} · {pages.length}</small></div>
       </div>
       <h2>{page.title}</h2>
       <p className="muted guide-intro">{page.intro}</p>
       <div className="guide-steps">{page.bullets.map((bullet, index) => <div key={`${step}-${index}`}><b>{String(index + 1).padStart(2, '0')}</b><span><strong>{bullet}</strong></span></div>)}</div>
+      {page.rule && <div className="guide-example"><strong>Onthoud dit</strong><span>{page.rule}</span></div>}
+      <div className="guide-example guide-practice"><strong>{page.tryTitle}</strong><span>{page.tryText}</span><small>Klik op ‘Probeer dit scherm’ om de uitleg tijdelijk te sluiten. Je kunt via het vraagteken bovenin verdergaan vanaf deze stap.</small></div>
       <div className="guide-footer">
         <button className="sell-button" onClick={onBack} disabled={step === 0}><ArrowLeft size={15}/> Vorige</button>
+        <button className="sell-button guide-try-button" onClick={() => onTryStep(page.tab)}>Probeer dit scherm</button>
         {finalPage
-          ? <button className="primary-button guide-start" onClick={onFinish}>{preview ? 'Preview sluiten' : 'Begrepen'} <ArrowRight size={16}/></button>
-          : <button className="primary-button guide-start" onClick={onNext}>Verder <ArrowRight size={16}/></button>}
+          ? <button className="primary-button guide-start" onClick={onFinish}>{preview ? 'Test afronden' : 'Rondleiding afronden'} <ArrowRight size={16}/></button>
+          : <button className="primary-button guide-start" onClick={onNext}>Volgende scherm <ArrowRight size={16}/></button>}
       </div>
     </section>
   </div>, document.body)

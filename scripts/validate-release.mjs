@@ -23,7 +23,7 @@ const questionAdmin = await readText('../src/components/QuestionBankAdmin.tsx')
 const guide = await readText('../src/components/GuideModal.tsx')
 const vercel = await readJson('../vercel.json')
 
-assert.equal(pkg.version, '21.5.0')
+assert.equal(pkg.version, '21.6.0')
 assert.equal(historical.years.length, 27)
 assert.ok(historical.rows.length >= 4000)
 assert.ok(historical.rows.every(row => Array.isArray(row[3]) && row[3].length === historical.years.length))
@@ -67,7 +67,9 @@ assert.ok(app.includes("'wikipedia-only'") && app.includes('wikipediaOnly') && g
 assert.ok(wikipediaGenres.includes('extractGenreField'))
 assert.ok(questionAdmin.includes('Goedgekeurde algemene vragen') && questionAdmin.includes('targetRanks'))
 assert.ok(wildcardInbox.includes('sort((a,b)=>b.createdAt-a.createdAt)'))
-assert.ok(guide.includes('Quizpunten'))
+assert.ok(guide.includes('Probeer dit scherm') && guide.toLowerCase().includes('mijn transacties') && guide.toLowerCase().includes('jaarovergang'))
+assert.ok(!guide.includes('Quizpunten') && !guide.includes('Wekelijkse Top 2000 Quiz'))
+assert.ok(app.includes('top2000-guide-v21.6.0-') && app.includes('onTryStep'))
 
 const files = []
 async function walk(dir) {

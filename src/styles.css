@@ -1086,3 +1086,10 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 
 /* Quiz story introductions: editorial lead-in, separate from the actual question. */
 .quiz-story-intro{margin:12px 0 16px;padding:13px 15px;border-left:3px solid var(--accent,#c79a54);border-radius:0 10px 10px 0;background:rgba(199,154,84,.08);color:var(--muted);font-size:.94rem;line-height:1.6}
+
+/* v21.6.0 — rondleiding met expliciete oefenstappen */
+.guide-footer{flex-wrap:wrap}
+.guide-footer .guide-try-button{margin-left:auto}
+.guide-practice{border-color:rgba(117,198,166,.25);background:rgba(117,198,166,.045)}
+.guide-practice>strong{color:#8ed2b4}
+@media(max-width:600px){.guide-footer{display:grid;grid-template-columns:1fr 1fr}.guide-footer .guide-try-button{grid-column:1/-1;grid-row:2;margin:0}.guide-footer .guide-start{grid-column:1/-1;grid-row:3;width:100%}}
