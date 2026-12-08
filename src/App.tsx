@@ -329,7 +329,7 @@ export default function App() {
 
   useEffect(() => {
     if (!user || !db || !['players','market'].includes(activeTab)) { setLiveListeners([]); return }
-    const unsub = onSnapshot(collection(db, 'playerPresence'), snap => setLiveListeners(snap.docs.map(d => ({uid:d.id,...d.data()} as {uid:string;displayName:string;photoData?:string|null;trackTitle?:string;artist?:string;rank?:number;page?:string;updatedAt:number})).filter(x => Date.now()-x.updatedAt < 300_000)), e => { setLiveListeners([]); if ((e as {code?:string}).code !== 'permission-denied') setNotice('Online-overzicht is tijdelijk niet beschikbaar.') })
+    const unsub = onSnapshot(collection(db, 'playerPresence'), snap => setLiveListeners(snap.docs.map(d => ({uid:d.id,...d.data()} as {uid:string;displayName:string;photoData?:string|null;trackTitle?:string;artist?:string;rank?:number;page?:string;updatedAt:number;isTestAccount?:boolean})).filter(x => x.isTestAccount !== true && Date.now()-x.updatedAt < 300_000)), e => { setLiveListeners([]); if ((e as {code?:string}).code !== 'permission-denied') setNotice('Online-overzicht is tijdelijk niet beschikbaar.') })
     return () => unsub()
   }, [user?.uid, activeTab])
 
@@ -338,25 +338,32 @@ export default function App() {
     const uid = user.uid
     const ref = doc(db, 'playerPresence', uid)
     let stopped = false
+    let isTestAccount = false
     let timer = 0
     const publishPresence = async () => {
-      if (stopped || document.visibilityState === 'hidden') return
+      if (stopped || isTestAccount || document.visibilityState === 'hidden') return
       const current = presenceStateRef.current
       const listening = current.isPlaying ? current.playing?.track : null
       try {
-        await setDoc(ref, { displayName: profile.displayName, photoData: profile.photoData || null, page: current.tab, trackTitle: listening?.title || '', artist: listening?.artist || '', rank: listening?.rank || 0, updatedAt: Date.now() })
+        await setDoc(ref, { displayName: profile.displayName, photoData: profile.photoData || null, page: current.tab, trackTitle: listening?.title || '', artist: listening?.artist || '', rank: listening?.rank || 0, isTestAccount: false, updatedAt: Date.now() })
       } catch (e) { if ((e as {code?:string}).code !== 'permission-denied') setNotice('Online-status kon tijdelijk niet worden bijgewerkt.') }
     }
-    void getDoc(doc(db, 'publicProfiles', uid)).then(publicSnap => {
-      if (stopped) return
-      if (publicSnap.data()?.isTestAccount === true) { void deleteDoc(ref).catch(() => undefined); return }
-      publishPresenceRef.current = () => { void publishPresence() }
-      void publishPresence()
-      timer = window.setInterval(() => { void publishPresence() }, 240_000)
-    }).catch(e => { if ((e as {code?:string}).code !== 'permission-denied') setNotice('Online-status kon tijdelijk niet worden bijgewerkt.') })
+    // Keep the test-account flag live: changing it in the admin panel must
+    // immediately stop presence writes, not merely delete the current record.
+    const profileUnsub = onSnapshot(doc(db, 'publicProfiles', uid), publicSnap => {
+      isTestAccount = publicSnap.data()?.isTestAccount === true
+      if (isTestAccount) {
+        publishPresenceRef.current = () => undefined
+        void deleteDoc(ref).catch(() => undefined)
+      } else {
+        publishPresenceRef.current = () => { void publishPresence() }
+        void publishPresence()
+        if (!timer) timer = window.setInterval(() => { void publishPresence() }, 240_000)
+      }
+    }, e => { isTestAccount = true; publishPresenceRef.current = () => undefined; void deleteDoc(ref).catch(() => undefined); if ((e as {code?:string}).code !== 'permission-denied') setNotice('Online-status kon tijdelijk niet worden bijgewerkt.') })
     const onVisibility = () => { if (document.visibilityState === 'visible') void publishPresence() }
     document.addEventListener('visibilitychange', onVisibility)
-    return () => { stopped = true; publishPresenceRef.current = () => undefined; if (timer) window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); void deleteDoc(ref).catch(() => undefined) }
+    return () => { stopped = true; profileUnsub(); publishPresenceRef.current = () => undefined; if (timer) window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); void deleteDoc(ref).catch(() => undefined) }
   }, [user?.uid, profile?.displayName, profile?.photoData])
 
   useEffect(() => { try { window.localStorage.setItem('top2000-playlist-v1', JSON.stringify(playlist)) } catch { /* lokale opslag kan vol zijn */ } }, [playlist])

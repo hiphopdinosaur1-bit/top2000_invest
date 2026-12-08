@@ -1447,3 +1447,116 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
   .player-dock:not(.is-minimized) { max-height: min(52dvh, 430px) !important; }
   .dashboard.has-player-dock { padding-bottom: min(58dvh, 470px) !important; }
 }
+
+/* v21.7.12 — definitive phone portrait player layout + test-account presence guard */
+@media (max-width: 560px) and (orientation: portrait) {
+  html body .player-dock.player-dock {
+    position: fixed !important;
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    transform: none !important;
+    justify-self: stretch !important;
+  }
+  html body .player-dock:not(.is-minimized) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto auto !important;
+    align-items: start !important;
+    justify-items: stretch !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: min(64dvh, 520px) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    padding: 10px !important;
+    bottom: max(8px, env(safe-area-inset-bottom)) !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-video {
+    display: block !important;
+    position: relative !important;
+    inset: auto !important;
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    aspect-ratio: 16 / 9 !important;
+    justify-self: stretch !important;
+    overflow: hidden !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-video iframe {
+    position: absolute !important;
+    inset: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-content {
+    display: grid !important;
+    position: relative !important;
+    grid-column: 1 !important;
+    grid-row: 2 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    padding: 5px 2px 2px !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-actions {
+    position: absolute !important;
+    top: 14px !important;
+    right: 14px !important;
+    left: auto !important;
+    z-index: 20 !important;
+    width: auto !important;
+    max-width: calc(100% - 28px) !important;
+    display: flex !important;
+    flex-direction: row !important;
+  }
+  html body .player-dock.is-minimized {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    grid-template-rows: 1fr !important;
+    align-items: center !important;
+    height: 66px !important;
+    min-height: 66px !important;
+    max-height: 66px !important;
+    padding: 7px 10px !important;
+    bottom: max(8px, env(safe-area-inset-bottom)) !important;
+    overflow: hidden !important;
+  }
+  html body .player-dock.is-minimized .dock-video,
+  html body .player-dock.is-minimized .dock-video iframe {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+  html body .player-dock.is-minimized .dock-content {
+    display: block !important;
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+  }
+  html body .player-dock.is-minimized .dock-actions {
+    position: static !important;
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    width: auto !important;
+    max-width: none !important;
+  }
+  html body .player-dock.is-minimized .dock-actions .dock-minimize { display: inline-flex !important; }
+  html body .dashboard.has-player-dock { padding-bottom: 0 !important; }
+}
