@@ -271,6 +271,33 @@ service cloud.firestore {
         && request.resource.data.expiresAt <= request.time.toMillis() + 10000;
       allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
     }
+    // Openbare communitychat: alle ingelogde spelers kunnen lezen en deelnemen; alleen admins markeren belangrijke mededelingen.
+    match /communityChatMessages/{messageId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid','displayName','text','isImportant','createdAt'])
+        && request.resource.data.keys().hasAll(['uid','displayName','text','createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && exists(/databases/$(database)/documents/players/$(request.auth.uid))
+        && request.resource.data.displayName == get(/databases/$(database)/documents/players/$(request.auth.uid)).data.displayName
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 24
+        && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 500
+        && (!('isImportant' in request.resource.data) || (request.resource.data.isImportant is bool && (isAdmin() || request.resource.data.isImportant == false)))
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isAdmin();
+      allow update: if false;
+    }
+    match /communityChatTyping/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['displayName','expiresAt'])
+        && exists(/databases/$(database)/documents/players/$(request.auth.uid))
+        && request.resource.data.displayName == get(/databases/$(database)/documents/players/$(request.auth.uid)).data.displayName
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 24
+        && request.resource.data.expiresAt is int && request.resource.data.expiresAt > request.time.toMillis()
+        && request.resource.data.expiresAt <= request.time.toMillis() + 10000;
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+    }
     // Question bank is strictly admin-only until a separately approved player release.
     match /questionBank/{questionId} { allow read, create, update, delete: if isAdmin(); }
     // Quizvoortgang wordt uitsluitend via de server-API bijgewerkt.

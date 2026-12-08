@@ -38,3 +38,11 @@ De interactieve contextuele spelrondleiding navigeert spelers stap voor stap doo
 
 ## Release 21.6.3
 - Added a future-quiz announcement to the final onboarding step: weekly assignments are planned from week one, with potential in-game capital rewards, detailed rules to follow, and a large question bank designed to minimize repeated questions between players.
+
+## Release 21.7.6 — Top 2000 Café
+- De openbare communitychat is beschikbaar voor ingelogde spelers via de popup linksonder.
+- Berichten worden live bijgewerkt; de laatste 50 worden direct geladen en oudere berichten zijn per pagina terug te lezen.
+- Profielfoto's worden uit bestaande openbare spelersprofielen opgehaald.
+- Typ-indicatoren zijn actief zolang de chat geopend is.
+- Alleen beheerders kunnen belangrijke mededelingen markeren en berichten verwijderen.
+- Publiceer bij deze release ook de bijgewerkte `firestore.rules` met `firebase deploy --only firestore:rules`.
