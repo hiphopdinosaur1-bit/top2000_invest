@@ -16,7 +16,7 @@ const questionAdminSource = await readText('../src/components/QuestionBankAdmin.
 const tsModule = await import('typescript')
 const typescript = tsModule.default ?? tsModule
 
-assert.equal(packageJson.version, '20.2.0', 'Projectversie moet 20.2.0 zijn')
+assert.equal(packageJson.version, '20.2.1', 'Projectversie moet 20.2.1 zijn')
 assert.equal(historical.years.length, 27, 'Historische bron moet 27 jaargangen bevatten')
 assert.ok(historical.rows.length >= 4000, 'Historische bron lijkt onvolledig')
 assert.ok(historical.rows.every(row => Array.isArray(row[3]) && row[3].length === historical.years.length), 'Elke historische rij moet voor ieder jaar een rangveld hebben')

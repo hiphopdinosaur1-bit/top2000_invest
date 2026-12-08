@@ -21,7 +21,6 @@ type Question = {
 
 const NPO_FAQ = 'https://www.nporadio2.nl/veelgestelde-vragen-over-de-top-2000'
 const NPO_STATS = 'https://www.nporadio2.nl/top2000/statistieken'
-const NPO_HISTORY = 'https://www.nporadio2.nl/top2000/veelgestelde-vragen'
 const NPO_PRESS = 'https://www.nporadio2.nl/nieuws/top2000/28966656-d601-494a-8d9b-c6a8a1dec434/suzan-freek-ontvangen-npo-radio-2-top-2000-award'
 const NPO_HOF = 'https://www.nporadio2.nl/top2000/nieuws/57448158-7e3f-4bcf-a9c9-7fd358920fd8/deze-artiesten-zijn-hofleverancier-van-de-npo-radio-top-2000-2025'
 

@@ -1,5 +1,10 @@
 # Projectstatus – Top 2000 Beleggingsspel
 
+## v20.2.1 – buildfix vragenbank (8 december 2026)
+- Vercel-buildfout TS6133 opgelost: ongebruikte `NPO_HISTORY`-declaratie verwijderd.
+- Geen functionele wijzigingen ten opzichte van v20.2.0.
+- Volledige productiebuild nog door Vercel te bevestigen.
+
 ## v20.2.0 – uitgebreide privévragenbank (8 december 2026)
 - Beheer → Vragenbank bevat nu een importvoorraad van 154 conceptvragen: 12 eerdere vragen plus 142 nieuwe.
 - Nieuwe vragen zijn afgeleid van de actuele NPO-FAQ, de officiële hofleveranciersstatistieken 2025 en het historische projectoverzicht 1999–2025.
@@ -8,7 +13,7 @@
 - Import gebruikt een Firestore-batch en slaat reeds bestaande vraagteksten over.
 - De `questionBank`-collectie blijft uitsluitend toegankelijk voor ingeschakelde beheerders. Er is nog geen spelerweergave, publicatie of wekelijkse challenge.
 - `npm run validate:release` controleert nu ook aantallen, volledigheid, bronlinks, status en unieke antwoorden van de nieuwe vragen.
-- Zie `BUILD-NOTES-v20.2.0.md`.
+- Zie `BUILD-NOTES-v20.2.1.md` voor de buildfix en `BUILD-NOTES-v20.2.0.md` voor de vragenbankuitbreiding.
 
 ## v19.2.0 – buildfix en doorlopende markt (7 december 2026)
 - TypeScript-prognosegrafiek hersteld met expliciet chart-punt type.

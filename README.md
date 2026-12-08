@@ -1,6 +1,6 @@
 # Top 2000 Beleggingsspel
 
-Actuele release: **v20.2.0**. Zie `BUILD-NOTES-v20.2.0.md` voor de vragenbankuitbreiding en `BUILD-NOTES-v20.0.0.md` voor de prognosevalidatie en trendbeperkingen.
+Actuele release: **v20.2.1**. Zie `BUILD-NOTES-v20.2.1.md` voor de buildfix, `BUILD-NOTES-v20.2.0.md` voor de vragenbankuitbreiding en `BUILD-NOTES-v20.0.0.md` voor de prognosevalidatie en trendbeperkingen.
 
 Voor een snelle projectcontrole na installatie van de dependencies: `npm run validate:release`.
 
@@ -23,6 +23,10 @@ Chosic heeft geen bevestigde openbare API voor geautomatiseerde genre-opvraging.
 Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. De app wordt gehost op Vercel, de broncode staat op GitHub en Firebase verzorgt e-mail-link-authenticatie en Firestore.
 
 
+
+## v20.2.1 – Buildfix vragenbank
+- Verwijderd: ongebruikte `NPO_HISTORY`-constante die Vercel-buildfout TS6133 veroorzaakte.
+- Geen functionele wijzigingen.
 
 ## v20.2.0 – Uitgebreide privévragenbank
 
