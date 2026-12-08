@@ -21,7 +21,8 @@ npm run build
 1. Push de projectbestanden naar de gekoppelde GitHub-repository of upload de projectmap volgens de bestaande werkwijze.
 2. Laat Vercel de productiebuild uitvoeren.
 3. Publiceer `firestore.rules` in Firebase Console wanneer deze release regels heeft gewijzigd.
-4. Controleer de Vercel-omgevingsvariabelen die voor ingeschakelde functies nodig zijn. De quiz staat standaard uit en is niet nodig voor de eerste praktijktest.
+4. Publiceer `firestore.indexes.json` met `firebase deploy --only firestore:indexes` wanneer deze release nieuwe Firestore-indexen bevat. Voor v21.6.1 is een collection-group-index voor `wildcards.targetYear` toegevoegd.
+5. Controleer de Vercel-omgevingsvariabelen die voor ingeschakelde functies nodig zijn. De quiz staat standaard uit en is niet nodig voor de eerste praktijktest.
 
 ## Spelregels in het kort
 

@@ -81,6 +81,14 @@ export default function QuestionBankAdmin({ db, activeEdition = 'Top 2000 2025',
       const existing = new Map(questions.map(q => [q.question.trim().toLocaleLowerCase('nl-NL'), q]))
       const missing: typeof starterQuestions = []
       const updates: Array<{id:string;question:typeof starterQuestions[number]}> = []
+      const retiredQuestions = new Set([
+        'Welk nummer van Herman Brood & His Wild Romance staat in de Top 2000 van 2025 op positie 246?',
+        'Hoe heette het eerste liedje dat Harm Agteresch in 1975 schreef?',
+        'In welk jaar werd de Rijssense Revue volgens het eigen historieoverzicht opnieuw gestart?',
+        'Uit welke plaats kwam pianist Hans Miel, die de eerste Rijssense Revue begeleidde?',
+        'In welk jaar werd het Rijssens Mannenkoor opgericht?'
+      ])
+      const retire = questions.filter(q => retiredQuestions.has(q.question.trim()) && q.status !== 'archived')
       for (const seed of starterQuestions) {
         const key = seed.question.trim().toLocaleLowerCase('nl-NL')
         const found = existing.get(key)
@@ -91,14 +99,15 @@ export default function QuestionBankAdmin({ db, activeEdition = 'Top 2000 2025',
           updates.push({id:found.id,question:seed})
         }
       }
-      if (missing.length || updates.length) {
+      if (missing.length || updates.length || retire.length) {
         const batch = writeBatch(db)
         for (const q of missing) batch.set(doc(collection(db, 'questionBank')), { ...q, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), schemaVersion: 2 })
         for (const item of updates) batch.update(doc(db, 'questionBank', item.id), { ...item.question, updatedAt: serverTimestamp(), schemaVersion: 2 })
+        for (const item of retire) batch.update(doc(db, 'questionBank', item.id), { status: 'archived', updatedAt: serverTimestamp() })
         await batch.commit()
       }
       await loadQuestions()
-      setMessage(`${missing.length} nieuwe vragen toegevoegd en ${updates.length} bestaande conceptvragen bijgewerkt. Alles blijft concept totdat je het goedkeurt.`)
+      setMessage(`${missing.length} nieuwe vragen toegevoegd, ${updates.length} conceptvragen bijgewerkt en ${retire.length} niet-relevante regiovragen gearchiveerd. Nieuwe vragen blijven concept totdat je ze goedkeurt.`)
     } catch (e) { setError(e instanceof Error ? e.message : 'De startset kon niet worden toegevoegd of bijgewerkt.') }
     finally { setBusy(false) }
   }

@@ -23,7 +23,7 @@ const questionAdmin = await readText('../src/components/QuestionBankAdmin.tsx')
 const guide = await readText('../src/components/GuideModal.tsx')
 const vercel = await readJson('../vercel.json')
 
-assert.equal(pkg.version, '21.6.0')
+assert.equal(pkg.version, '21.6.1')
 assert.equal(historical.years.length, 27)
 assert.ok(historical.rows.length >= 4000)
 assert.ok(historical.rows.every(row => Array.isArray(row[3]) && row[3].length === historical.years.length))
@@ -50,6 +50,12 @@ assert.ok(app.includes('portfolioHistory', 'editions'))
 assert.ok(app.includes('quiz-fab') && app.includes('QuizPanel') && app.includes('quizEnabled') && app.includes("activeTab !== 'market'"))
 assert.ok(app.includes('isTestAccount'))
 assert.ok(wildcardInbox.includes('collectionGroup(db,\'wildcards\')') && wildcardInbox.includes('WildcardReviewAdmin'))
+const indexes = await readJson('../firestore.indexes.json')
+assert.ok(indexes.indexes.some(index => index.collectionGroup === 'wildcards' && index.queryScope === 'COLLECTION_GROUP' && index.fields.some(field => field.fieldPath === 'targetYear' && field.order === 'ASCENDING')))
+const questionSeeds = await readText('../src/data/question-bank-seed.ts')
+assert.ok(!questionSeeds.includes('Hoe heette het eerste liedje dat Harm Agteresch in 1975 schreef?'))
+assert.ok(!questionSeeds.includes('Welk nummer van Herman Brood & His Wild Romance staat in de Top 2000 van 2025 op positie 246?'))
+assert.ok(questionAdmin.includes('retiredQuestions') && questionAdmin.includes("status: 'archived'"))
 assert.ok(wildcardReview.includes('Goedkeuren & belonen'))
 
 assert.ok(quizApi.includes('FIREBASE_SERVICE_ACCOUNT_JSON'))
@@ -67,9 +73,9 @@ assert.ok(app.includes("'wikipedia-only'") && app.includes('wikipediaOnly') && g
 assert.ok(wikipediaGenres.includes('extractGenreField'))
 assert.ok(questionAdmin.includes('Goedgekeurde algemene vragen') && questionAdmin.includes('targetRanks'))
 assert.ok(wildcardInbox.includes('sort((a,b)=>b.createdAt-a.createdAt)'))
-assert.ok(guide.includes('Probeer dit scherm') && guide.toLowerCase().includes('mijn transacties') && guide.toLowerCase().includes('jaarovergang'))
+assert.ok(guide.includes('vraagteken (?) rechtsboven') && guide.includes('Probeer dit scherm') && guide.toLowerCase().includes('mijn transacties') && guide.toLowerCase().includes('jaarovergang'))
 assert.ok(!guide.includes('Quizpunten') && !guide.includes('Wekelijkse Top 2000 Quiz'))
-assert.ok(app.includes('top2000-guide-v21.6.0-') && app.includes('onTryStep'))
+assert.ok(app.includes('top2000-guide-v21.6.1-') && app.includes('onTryStep'))
 
 const files = []
 async function walk(dir) {

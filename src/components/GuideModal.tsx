@@ -88,6 +88,7 @@ export default function GuideModal({ step, preview = false, onClose, onBack, onN
       <div className="guide-steps">{page.bullets.map((bullet, index) => <div key={`${step}-${index}`}><b>{String(index + 1).padStart(2, '0')}</b><span><strong>{bullet}</strong></span></div>)}</div>
       {page.rule && <div className="guide-example"><strong>Onthoud dit</strong><span>{page.rule}</span></div>}
       <div className="guide-example guide-practice"><strong>{page.tryTitle}</strong><span>{page.tryText}</span><small>Klik op ‘Probeer dit scherm’ om de uitleg tijdelijk te sluiten. Je kunt via het vraagteken bovenin verdergaan vanaf deze stap.</small></div>
+      {finalPage && <div className="guide-example guide-finish-help"><strong>Later nog eens uitleg nodig?</strong><span>Je vindt de volledige rondleiding altijd terug via het vraagteken (?) rechtsboven in de website. Klik daarop om de uitleg opnieuw te openen.</span></div>}
       <div className="guide-footer">
         <button className="sell-button" onClick={onBack} disabled={step === 0}><ArrowLeft size={15}/> Vorige</button>
         <button className="sell-button guide-try-button" onClick={() => onTryStep(page.tab)}>Probeer dit scherm</button>

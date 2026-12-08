@@ -243,7 +243,7 @@ export default function App() {
             }).catch(e => { setError(errorMessage(e)); setPlayersLoading(false) })
         }
         profileUnsubscribe = onSnapshot(doc(firestore, 'players', currentUser.uid), (snap) => {
-          if (snap.exists()) { setProfile(snap.data() as PlayerProfile); setNeedsName(false); if (!window.localStorage.getItem(`top2000-guide-v21.6.0-${currentUser.uid}`)) { setGuideStep(0); setGuidePreview(false); setShowWelcomeGuide(true) } }
+          if (snap.exists()) { setProfile(snap.data() as PlayerProfile); setNeedsName(false); if (!window.localStorage.getItem(`top2000-guide-v21.6.1-${currentUser.uid}`)) { setGuideStep(0); setGuidePreview(false); setShowWelcomeGuide(true) } }
           else { setProfile(null); setNeedsName(true) }
           setLoading(false)
         }, (e) => { setError(errorMessage(e)); setLoading(false) })
@@ -1590,7 +1590,7 @@ export default function App() {
 
 
   function finishGuide() {
-    if (!guidePreview && user) window.localStorage.setItem(`top2000-guide-v21.6.0-${user.uid}`, 'seen')
+    if (!guidePreview && user) window.localStorage.setItem(`top2000-guide-v21.6.1-${user.uid}`, 'seen')
     setShowWelcomeGuide(false)
     setGuidePreview(false)
   }
@@ -1846,7 +1846,7 @@ export default function App() {
     {genreTagMappingBusy && <div className="notice import-notice">Tagkoppeling opslaan en bestaande genre-indelingen bijwerken…</div>}
   </div>
   <p className="chart-disclaimer">Per nummer kun je genres aanpassen, een MusicBrainz-match opnieuw zoeken of afkeuren, en technische fouten opnieuw proberen. Een handmatige genrecorrectie wordt nooit door de automatische indexering overschreven. Eigen tagkoppelingen worden opgeslagen in Firestore en hergebruikt bij latere jaargangen.</p>
-</>}{adminSection==='questions' && <QuestionBankAdmin db={db} activeEdition={activeEdition} tracks={marketTracks}/>}{adminSection==='guide' && <div className="panel-subsection guide-preview-card"><div><div className="eyebrow">INTERACTIEVE RONDLEIDING · VERSIE 21.6.0</div><h3>Volledige spelerstest</h3><p className="muted">Doorloop alle acht spelersschermen zoals een nieuwe deelnemer. Je kunt tussendoor naar een scherm springen, de uitleg sluiten om het scherm echt te proberen en via het vraagteken op dezelfde stap verdergaan. Deze beheerderstest markeert jouw introductie niet als gelezen.</p></div><button className="buy-button" onClick={()=>{setGuideStep(0);setGuidePreview(true);setShowWelcomeGuide(true)}}>Rondleiding testen <ArrowUpRight size={15}/></button><div className="panel-subsection"><strong>Onderwerpen in de rondleiding</strong><ul className="admin-setup-steps"><li>Overzicht: vermogen, vrij saldo en posities.</li><li>Nummer kopen: zoeken, luisteren, basisprijs, seizoensprijs en portfoliolimiet.</li><li>Platenkast: actuele waarde, verkoop en jaarovergang.</li><li>Prognose: historische trend versus recente trend en onzekerheid.</li><li>Wildcard: voorspelling, doeljaar en openstelling.</li><li>Badges: prestaties zonder financiële beloning.</li><li>Deelnemers: ranglijst en portfoliovergelijking.</li><li>Transacties: controle van aankopen en verkopen.</li></ul></div></div>}{adminSection==='export' && <>
+</>}{adminSection==='questions' && <QuestionBankAdmin db={db} activeEdition={activeEdition} tracks={marketTracks}/>}{adminSection==='guide' && <div className="panel-subsection guide-preview-card"><div><div className="eyebrow">INTERACTIEVE RONDLEIDING · VERSIE 21.6.1</div><h3>Volledige spelerstest</h3><p className="muted">Doorloop alle acht spelersschermen zoals een nieuwe deelnemer. Je kunt tussendoor naar een scherm springen, de uitleg sluiten om het scherm echt te proberen en via het vraagteken op dezelfde stap verdergaan. Deze beheerderstest markeert jouw introductie niet als gelezen.</p></div><button className="buy-button" onClick={()=>{setGuideStep(0);setGuidePreview(true);setShowWelcomeGuide(true)}}>Rondleiding testen <ArrowUpRight size={15}/></button><div className="panel-subsection"><strong>Onderwerpen in de rondleiding</strong><ul className="admin-setup-steps"><li>Overzicht: vermogen, vrij saldo en posities.</li><li>Nummer kopen: zoeken, luisteren, basisprijs, seizoensprijs en portfoliolimiet.</li><li>Platenkast: actuele waarde, verkoop en jaarovergang.</li><li>Prognose: historische trend versus recente trend en onzekerheid.</li><li>Wildcard: voorspelling, doeljaar en openstelling.</li><li>Badges: prestaties zonder financiële beloning.</li><li>Deelnemers: ranglijst en portfoliovergelijking.</li><li>Transacties: controle van aankopen en verkopen.</li></ul></div></div>}{adminSection==='export' && <>
   <div className="panel-subsection reset-panel">
     <div><div className="eyebrow">DATABASEBACK-UP · ALLEEN LEZEN</div><h3>Genre-index exporteren</h3>
       <p className="muted">Download alle opgeslagen genre-indexgegevens uit Firestore in één JSON-bestand. De export bevat de genre-items, ruwe MusicBrainz-tags, handmatige correcties, eigen tagkoppelingen en de huidige indexeringswachtrij met voortgang.</p>
