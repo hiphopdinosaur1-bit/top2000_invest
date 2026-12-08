@@ -248,8 +248,9 @@ service cloud.firestore {
     match /privateTestChatMessages/{messageId} {
       allow read: if canUsePrivateTestChat();
       allow create: if canUsePrivateTestChat()
-        && request.resource.data.keys().hasOnly(['uid','displayName','text','createdAt'])
+        && request.resource.data.keys().hasOnly(['uid','displayName','text','isImportant','createdAt'])
         && request.resource.data.keys().hasAll(['uid','displayName','text','createdAt'])
+        && (!('isImportant' in request.resource.data) || (request.resource.data.isImportant is bool && (isAdmin() || request.resource.data.isImportant == false)))
         && request.resource.data.uid == request.auth.uid
         && exists(/databases/$(database)/documents/players/$(request.auth.uid))
         && request.resource.data.displayName == get(/databases/$(database)/documents/players/$(request.auth.uid)).data.displayName

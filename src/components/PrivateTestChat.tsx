@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore'
 import type { Firestore } from 'firebase/firestore'
-import { MessageCircle, Send, Trash2 } from 'lucide-react'
+import { AlertCircle, MessageCircle, Send, Trash2 } from 'lucide-react'
 
-type ChatMessage = { id:string; uid:string; displayName:string; text:string; createdAt?:{toMillis?:()=>number}|null }
+type ChatMessage = { id:string; uid:string; displayName:string; text:string; isImportant?:boolean; createdAt?:{toMillis?:()=>number}|null }
 type TypingStatus = { uid:string; displayName:string; expiresAt:number }
 
 export default function PrivateTestChat({ db, uid, displayName, isAdmin }: { db:Firestore|null; uid:string; displayName:string; isAdmin:boolean }) {
@@ -11,6 +11,7 @@ export default function PrivateTestChat({ db, uid, displayName, isAdmin }: { db:
   const [profilePhotos,setProfilePhotos] = useState<Record<string,string|null>>({})
   const [typing,setTyping] = useState<TypingStatus[]>([])
   const [draft,setDraft] = useState('')
+  const [importantDraft,setImportantDraft] = useState(false)
   const [loading,setLoading] = useState(true)
   const [sending,setSending] = useState(false)
   const [error,setError] = useState('')
@@ -64,8 +65,9 @@ export default function PrivateTestChat({ db, uid, displayName, isAdmin }: { db:
     if(!messageRef||!text||sending)return
     setSending(true);setError('')
     try {
-      await addDoc(messageRef,{uid,displayName:displayName.slice(0,24),text:text.slice(0,500),createdAt:serverTimestamp()})
+      await addDoc(messageRef,{uid,displayName:displayName.slice(0,24),text:text.slice(0,500),isImportant:isAdmin&&importantDraft,createdAt:serverTimestamp()})
       setDraft('')
+      setImportantDraft(false)
       await deleteDoc(doc(db!,'privateTestChatTyping',uid)).catch(()=>undefined)
     } catch(e) { setError(e instanceof Error?e.message:'Bericht verzenden is mislukt.') }
     finally { setSending(false) }
@@ -84,9 +86,9 @@ export default function PrivateTestChat({ db, uid, displayName, isAdmin }: { db:
 
   return <section className="panel private-test-chat">
     <div className="panel-heading"><div><div className="eyebrow"><MessageCircle size={14}/> AFGESCHERMDE TESTOMGEVING</div><h2>Top 2000 Café · testchat</h2><p className="muted">Alleen zichtbaar voor beheer en accounts die als testaccount zijn gemarkeerd. Deze berichten worden nooit automatisch openbaar.</p></div><span className="neutral-tag">PRIVÉTEST</span></div>
-    <div className="private-chat-log">{loading?<p className="muted">Berichten laden…</p>:messages.length?messages.map(m=><article className={`private-chat-message ${m.uid===uid?'own':''}`} key={m.id}><div className="private-chat-author">{profilePhotos[m.uid]?<img className="private-chat-avatar" src={profilePhotos[m.uid] as string} alt={`Profielfoto van ${m.displayName}`}/>:<span className="private-chat-avatar private-chat-avatar-fallback">{m.displayName.slice(0,1).toUpperCase()}</span>}<div className="private-chat-author-details"><div className="private-chat-meta"><strong>{m.displayName}</strong><small>{m.createdAt?.toMillis?new Date(m.createdAt.toMillis()).toLocaleString('nl-NL'):'Zojuist'}</small>{isAdmin&&<button className="text-action danger-text-action" title="Verwijder bericht" onClick={()=>void deleteDoc(doc(db!,'privateTestChatMessages',m.id)).catch(e=>setError(e.message))}><Trash2 size={13}/></button>}</div><p>{m.text}</p></div></div></article>):<div className="chart-empty">Nog geen testberichten. Plaats het eerste bericht.</div>}<div ref={bottomRef}/></div>
+    <div className="private-chat-log">{loading?<p className="muted">Berichten laden…</p>:messages.length?messages.map(m=><article className={`private-chat-message ${m.uid===uid?'own':''} ${m.isImportant?'is-important':''}`} key={m.id}><div className="private-chat-author">{profilePhotos[m.uid]?<img className="private-chat-avatar" src={profilePhotos[m.uid] as string} alt={`Profielfoto van ${m.displayName}`}/>:<span className="private-chat-avatar private-chat-avatar-fallback">{m.displayName.slice(0,1).toUpperCase()}</span>}<div className="private-chat-author-details"><div className="private-chat-meta"><strong>{m.displayName}</strong><small>{m.createdAt?.toMillis?new Date(m.createdAt.toMillis()).toLocaleString('nl-NL'):'Zojuist'}</small>{isAdmin&&<button className="text-action danger-text-action" title="Verwijder bericht" onClick={()=>void deleteDoc(doc(db!,'privateTestChatMessages',m.id)).catch(e=>setError(e.message))}><Trash2 size={13}/></button>}</div>{m.isImportant&&<span className="private-chat-important-label"><AlertCircle size={12}/> BELANGRIJKE MEDEDELING</span>}<p>{m.text}</p></div></div></article>):<div className="chart-empty">Nog geen testberichten. Plaats het eerste bericht.</div>}<div ref={bottomRef}/></div>
     <div className="private-chat-typing">{typing.map(x=>x.displayName).join(', ')}{typing.length===1?' typt…':typing.length>1?' typen…':''}</div>
-    <form className="private-chat-compose" onSubmit={e=>{e.preventDefault();void sendMessage()}}><input value={draft} onChange={e=>updateDraft(e.target.value)} maxLength={500} placeholder="Typ een testbericht…" aria-label="Testbericht"/><button className="buy-button" disabled={!draft.trim()||sending} aria-label="Verstuur bericht">{sending?'…':<Send size={16}/>}</button></form>
+    {isAdmin&&<label className="private-chat-important-toggle"><input type="checkbox" checked={importantDraft} onChange={e=>setImportantDraft(e.target.checked)}/><span className={importantDraft?'is-active':''}/><strong>Belangrijke melding</strong><small>Markeer dit bericht voor de latere livechat-melding</small></label>}<form className="private-chat-compose" onSubmit={e=>{e.preventDefault();void sendMessage()}}><input value={draft} onChange={e=>updateDraft(e.target.value)} maxLength={500} placeholder="Typ een testbericht…" aria-label="Testbericht"/><button className="buy-button" disabled={!draft.trim()||sending} aria-label="Verstuur bericht">{sending?'…':<Send size={16}/>}</button></form>
     <small className="muted">Maximaal 500 tekens per bericht · laatste 50 berichten live geladen</small>
     {error&&<div className="notice error import-notice">{error}</div>}
   </section>

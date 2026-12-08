@@ -1138,3 +1138,14 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 .private-chat-compose { display:flex; gap:9px; margin:8px 0; }
 .private-chat-compose input { flex:1; min-width:0; border:1px solid rgba(255,255,255,.14); border-radius:10px; background:rgba(255,255,255,.05); color:inherit; padding:12px 14px; }
 .private-chat-compose button { min-width:48px; display:grid; place-items:center; }
+
+/* Belangrijke berichten: admin kan dit per bericht markeren in de besloten testchat. */
+.private-chat-important-toggle { display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin:10px 0 4px; color:var(--muted,#a9a9a9); font-size:12px; cursor:pointer; }
+.private-chat-important-toggle input { position:absolute; opacity:0; pointer-events:none; }
+.private-chat-important-toggle > span { width:9px; height:9px; border-radius:50%; background:#38bdf8; box-shadow:0 0 0 0 rgba(56,189,248,.55); animation:private-chat-pulse 1.8s infinite; }
+.private-chat-important-toggle > span.is-active { background:#f59e0b; box-shadow:0 0 0 0 rgba(245,158,11,.6); }
+.private-chat-important-toggle strong { color:var(--text,#f3f4f6); }
+.private-chat-important-toggle small { flex-basis:100%; margin-left:18px; }
+.private-chat-message.is-important { border:1px solid rgba(245,158,11,.55); background:rgba(245,158,11,.09); }
+.private-chat-important-label { display:inline-flex; align-items:center; gap:5px; margin-top:7px; color:#fbbf24; font-size:10px; font-weight:800; letter-spacing:.06em; }
+@keyframes private-chat-pulse { 0% { box-shadow:0 0 0 0 currentColor; } 70% { box-shadow:0 0 0 7px transparent; } 100% { box-shadow:0 0 0 0 transparent; } }
