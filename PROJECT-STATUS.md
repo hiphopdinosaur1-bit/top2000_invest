@@ -1,6 +1,6 @@
 # Projectstatus – Top 2000 Beleggingsspel
 
-Actuele bronrelease: **v21.3.0** (opgebouwd uit v21.2.0-buildfix).
+Actuele bronrelease: **v21.3.1** (opgebouwd uit v21.2.0-buildfix).
 
 ## v21.0.0
 - Prognosedashboard opgesplitst in Prognose, Muziekmomentum en Modelcontrole; gewone dashboard blijft ongewijzigd.
@@ -41,10 +41,10 @@ Zie `BUILD-NOTES-v21.0.0.md` voor installatie, eenmalige secrets-configuratie, F
 - Zie `BUILD-NOTES-v21.2.0.md` voor details en validatiebeperkingen.
 
 
-## v21.3.0
+## v21.3.1
 
 - Wikipedia toegevoegd als derde genre-fallback na MusicBrainz en TheAudioDB.
 - Wikipedia toegevoegd als laatste albumhoes-fallback, uitsluitend voor expliciete covervelden uit een muziek-infobox.
 - Actueel artiestennieuws uit de afgelopen 14 dagen toegevoegd aan de geselecteerde track in de prognose.
 - Nieuws wordt als context getoond en wijzigt de numerieke prognose niet automatisch.
-- Zie `BUILD-NOTES-v21.3.0.md` voor details en validatiebeperkingen.
+- Zie `BUILD-NOTES-v21.3.1.md` voor details en validatiebeperkingen.

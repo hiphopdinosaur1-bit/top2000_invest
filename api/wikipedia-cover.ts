@@ -5,7 +5,7 @@ function normalise(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('en-US').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ')
 }
 async function wikipediaJson(url: URL): Promise<any> {
-  const response = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': `Top2000Beleggingsspel/21.3.0 (https://${deploymentHost()}; album artwork lookup)` }, signal: AbortSignal.timeout(2500) })
+  const response = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': `Top2000Beleggingsspel/21.3.1 (https://${deploymentHost()}; album artwork lookup)` }, signal: AbortSignal.timeout(2500) })
   if (!response.ok) throw new Error(`Wikipedia gaf HTTP ${response.status}.`)
   return response.json()
 }

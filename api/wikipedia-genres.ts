@@ -55,7 +55,7 @@ export default async function handler(req: any, res: any) {
   if (!title || !artist) return res.status(400).json({ error: 'Titel en artiest zijn verplicht.' })
 
   try {
-    const headers = { Accept: 'application/json', 'User-Agent': `Top2000Beleggingsspel/21.3.0 (https://${getDeploymentHost()}; genre metadata)` }
+    const headers = { Accept: 'application/json', 'User-Agent': `Top2000Beleggingsspel/21.3.1 (https://${getDeploymentHost()}; genre metadata)` }
     const wikiHosts = ['en.wikipedia.org', 'nl.wikipedia.org']
     const searchResults = await Promise.allSettled(wikiHosts.map(async wikiHost => {
       const searchUrl = new URL(`https://${wikiHost}/w/api.php`)

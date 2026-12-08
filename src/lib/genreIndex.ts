@@ -147,7 +147,7 @@ const GENRE_ALIASES: Record<string, string> = {
   'rock': 'rock', 'rock music': 'rock', 'pop music': 'pop', 'heavy metal music': 'heavy metal', 'alternative rock music': 'alternative rock', 'britpop': 'britpop', 'heavy metal': 'heavy metal', 'metal': 'metal',
   'thrash metal': 'thrash metal', 'nu metal': 'nu metal', 'alternative metal': 'alternative metal', 'power metal': 'power metal',
   'symphonic metal': 'symphonic metal', 'death metal': 'death metal', 'black metal': 'black metal', 'industrial metal': 'industrial metal',
-  'metalcore': 'metalcore', 'glam metal': 'glam metal', 'pop': 'pop', 'pop music': 'pop',
+  'metalcore': 'metalcore', 'glam metal': 'glam metal', 'pop': 'pop',
   'indie pop': 'indie pop', 'synth pop': 'synthpop', 'electropop': 'electropop', 'dance pop': 'dance-pop',
   'synthpop': 'synthpop', 'baroque pop': 'baroque pop', 'art pop': 'art pop', 'power pop': 'power pop',
   'chamber pop': 'chamber pop', 'alternative pop': 'alternative pop', 'progressive pop': 'progressive pop', 'surf pop': 'surf pop',
