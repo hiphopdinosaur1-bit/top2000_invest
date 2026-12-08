@@ -20,7 +20,7 @@ Chosic heeft geen bevestigde openbare API voor geautomatiseerde genre-opvraging.
 
 ## Projectbeschrijving
 
-Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. De app wordt gehost op Vercel, de broncode staat op GitHub en Firebase verzorgt authenticatie en Firestore. Elke nieuwe editie start met 10.000 punten en een lege platenkast; vorige jaargangen blijven als archief zichtbaar. De prognose gebruikt historische Top 2000-noteringen en toont de gebruikte bronvermelding.
+Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. De app wordt gehost op Vercel, de broncode staat op GitHub en Firebase verzorgt authenticatie en Firestore. Bij een nieuwe editie blijven bestaand saldo en gekochte nummers behouden. Posities worden opnieuw gewaardeerd op basis van de nieuwe notering; nummers die uit de lijst verdwijnen worden €0 waard. De prognose gebruikt historische Top 2000-noteringen en toont de gebruikte bronvermelding.
 
 
 
@@ -80,7 +80,7 @@ v20.0.0 bouwt voort op v19.3.0 en behoudt genrebeheer, handmatige correcties, au
 - Tijdens de opstartfase betaalt iedereen 100% van de basisprijs, zonder seizoentoeslag.
 - Na de opstartfase bepalen de kalenderperioden december–januari, februari en maart–november welk aankooppercentage geldt. De markt sluit in geen enkele periode.
 - De beheerder kan de actieve prijsperiode overrulen en de drie aankooppercentages afzonderlijk instellen. Alle percentages staan standaard op 100% totdat concrete toeslagen worden gekozen.
-- Aankoopprijs, toegepast percentage en oorspronkelijke betaalde prijs worden ook server-side door Firestore gecontroleerd. De 25-positieslimiet en de verkoopregel van 90% van de oorspronkelijke aankoopprijs blijven behouden.
+- Aankoopprijs, toegepast percentage en oorspronkelijke betaalde prijs worden ook server-side door Firestore gecontroleerd. De 25-positieslimiet blijft behouden. December en januari zijn kosteloos: verkoop levert de volledige actuele waarde op. Buiten die periode geldt 90% van de oorspronkelijke aankoopprijs.
 
 **Behouden uit v19.0.1 – genrebeheer en indexeringsherstel:**
 - Filter de actieve editie op aandacht nodig, ontbrekende indexrecords, onbekende genres, technische fouten, geen MusicBrainz-match, lage matchscore, bron en handmatige correcties.

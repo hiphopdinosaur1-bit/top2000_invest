@@ -28,16 +28,16 @@ const pages = [
   {
     eyebrow: 'WAARDERING & VERKOOP',
     visual: 'value',
-    title: 'Iedere editie begint opnieuw.',
-    intro: 'Bij de jaarovergang wordt je oude platenkast met saldo en transacties bewaard in je persoonlijke geschiedenis. Voor de nieuwe lijst begin je met 10.000 punten en een lege platenkast.',
-    bullets: ['Iedere speler begint met dezelfde uitgangspositie.', 'Je vorige edities blijven zichtbaar onder Mijn platenkast.', 'Verkoop je een positie binnen de huidige editie, dan ontvang je 90% van de oorspronkelijke aankoopprijs.']
+    title: 'Je portfolio groeit mee.',
+    intro: 'Bij de jaarovergang blijven je saldo en alle gekochte nummers behouden. De nieuwe Top 2000-notering bepaalt de actuele waarde van iedere positie.',
+    bullets: ['Je bestaande cashsaldo blijft behouden; er wordt geen nieuw startkapitaal uitgekeerd.', 'Een nummer stijgt of daalt mee met zijn nieuwe notering. Staat het niet meer in de lijst, dan is het €0 waard.', 'In december en januari kun je zonder transactiekosten kopen en verkopen; bij verkoop ontvang je de volledige actuele waarde.']
   },
   {
     eyebrow: 'HET HANDELSSEIZOEN',
     visual: 'season',
     title: 'De prijs verandert met het seizoen.',
     intro: 'De automatische kalender bepaalt na de opstartfase welk aankooppercentage geldt. De beheerder kan de prijsperiode overrulen en de percentages aanpassen.',
-    bullets: ['Opstartfase: alle aankopen kosten 100% van de basisprijs, zonder toeslag.', 'December en januari: actief seizoen. Februari: laatste handelsmaand.', 'Maart tot en met november: buiten seizoen. De markt blijft in alle drie de perioden open zolang het spel actief is.', 'De beheerder bepaalt de percentages. Verkopen blijft 90% van de oorspronkelijke aankoopprijs opleveren.']
+    bullets: ['Opstartfase: alle aankopen kosten 100% van de basisprijs, zonder toeslag.', 'December en januari: kosteloos handelen. Februari: laatste handelsmaand.', 'Maart tot en met november: buiten seizoen. De markt blijft in alle drie de perioden open zolang het spel actief is.', 'Buiten december en januari gelden de ingestelde kooppercentages en de bestaande verkoopregeling. In december en januari ontvang je bij verkoop de volledige actuele waarde.']
   },
   {
     eyebrow: 'PROGNOSE & WAT VOLGT',

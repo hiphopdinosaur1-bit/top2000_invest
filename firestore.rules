@@ -46,7 +46,8 @@ service cloud.firestore {
       let settings = gameSettings();
       let startupPhase = settings.get('startupPhaseEnabled', true);
       let season = pricingSeason();
-      return startupPhase == true ? 100
+      return request.time.month() == 12 || request.time.month() == 1 ? 100
+        : startupPhase == true ? 100
         : season == 'active' ? settings.get('purchasePercentActive', 100)
         : season == 'final-month' ? settings.get('purchasePercentFinalMonth', 100)
         : settings.get('purchasePercentOffSeason', 150);
@@ -132,8 +133,8 @@ service cloud.firestore {
         && sale.transactionId != resource.data.get('lastSale', {}).get('transactionId', '')
         && sale.purchaseTransactionId is string && sale.purchaseTransactionId.size() >= 10 && sale.purchaseTransactionId.size() <= 128
         && sale.at is int && sale.at > 0
-        && rankKey is string && sale.rank is int && sale.rank >= 1 && sale.rank <= 2000
-        && sale.price is int && sale.price >= 0 && sale.originalPrice is int && sale.originalPrice == purchaseLedger.amount && rankKey == string(sale.rank)
+        && rankKey is string && rankKey.size() >= 1 && rankKey.size() <= 128 && sale.rank is int && sale.rank >= 1 && sale.rank <= 2000
+        && sale.price is int && sale.price >= 0 && sale.originalPrice is int && sale.originalPrice == purchaseLedger.amount
         && exists(purchaseLedgerPath)
         && purchaseLedger.playerId == request.auth.uid
         && purchaseLedger.type == 'buy'
@@ -146,7 +147,8 @@ service cloud.firestore {
         && oldHoldings.keys().hasAny([rankKey])
         && !newHoldings.keys().hasAny([rankKey])
         && oldHolding is map && oldHolding.rank == sale.rank
-        && sale.price == math.floor(purchaseLedger.amount * 0.9)
+        && oldHolding.price is int && oldHolding.price >= 0
+        && sale.price == (('droppedFromEdition' in oldHolding) ? 0 : ((request.time.month() == 12 || request.time.month() == 1) ? oldHolding.price : math.floor(purchaseLedger.amount * 0.9)))
         && existsAfter(ledgerPath)
         && getAfter(ledgerPath).data.playerId == request.auth.uid
         && getAfter(ledgerPath).data.type == 'sell'
@@ -154,7 +156,7 @@ service cloud.firestore {
         && getAfter(ledgerPath).data.amount == sale.price
         && getAfter(ledgerPath).data.originalPrice == purchaseLedger.amount
         && getAfter(ledgerPath).data.purchaseTransactionId == sale.purchaseTransactionId
-        && getAfter(ledgerPath).data.payoutRate == 0.9
+        && getAfter(ledgerPath).data.payoutRate == (('droppedFromEdition' in oldHolding) ? 0 : ((request.time.month() == 12 || request.time.month() == 1) ? 1 : 0.9))
         && getAfter(ledgerPath).data.at == sale.at
         && getAfter(ledgerPath).data.title == oldHolding.title
         && getAfter(ledgerPath).data.artist == oldHolding.artist

@@ -70,3 +70,9 @@ export function getPurchasePercent(
 export function calculatePurchasePrice(basePrice: number, percentage: number): number {
   return Math.round(basePrice * normalizePurchasePercent(percentage) / 100)
 }
+
+/** December and January are the fee-free trading window, independent of seasonal purchase multipliers. */
+export function isFeeFreeTradingPeriod(date: Date = new Date()): boolean {
+  const month = date.getUTCMonth() + 1
+  return month === 12 || month === 1
+}

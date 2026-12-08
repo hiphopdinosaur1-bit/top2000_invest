@@ -7,6 +7,9 @@ export type PlayerProfile = {
   updatedAt?: unknown
 }
 export type Holding = {
+  /** Stable map key for positions whose current rank differs from their original rank. */
+  holdingId?: string
+  droppedFromEdition?: string
   rank: number
   title: string
   artist: string

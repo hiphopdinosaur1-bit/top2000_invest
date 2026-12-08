@@ -6,6 +6,7 @@ import {
   getPurchasePercent,
   getSeasonStatus,
   normalizePurchasePercent,
+  isFeeFreeTradingPeriod,
   type PurchasePercentages,
   type SeasonPricingOverride,
 } from './seasons'
@@ -52,9 +53,10 @@ async function getTradeSettings(transaction: import('firebase/firestore').Transa
     ? Math.max(14, Math.min(31, Number(data.offSeasonThroughDecemberDay)))
     : 14
   const season = getSeasonStatus(new Date(), override, offSeasonThroughDecemberDay)
+  const feeFree = isFeeFreeTradingPeriod(new Date())
   const startupPhaseEnabled = data.startupPhaseEnabled !== false
-  const purchasePercent = getPurchasePercent(startupPhaseEnabled, season.phase, readPurchasePercentages(data))
-  return { purchasePercent }
+  const purchasePercent = feeFree ? 100 : getPurchasePercent(startupPhaseEnabled, season.phase, readPurchasePercentages(data))
+  return { purchasePercent, feeFree }
 }
 
 export async function buyTrack(uid: string, track: Track) {
@@ -107,7 +109,7 @@ export async function sellTrack(uid: string, holding: Holding): Promise<number> 
   if (!firestore) throw new Error('Firebase is niet beschikbaar.')
   const ref = doc(firestore, 'portfolios', uid)
   const transactionRef = doc(collection(firestore, 'transactions'))
-  const key = String(holding.rank)
+  const key = holding.holdingId || String(holding.rank)
 
   // Resolve the original immutable buy transaction. New holdings carry its ID;
   // legacy holdings are matched by exact identity, paid amount and purchase time.
@@ -166,11 +168,10 @@ export async function sellTrack(uid: string, holding: Holding): Promise<number> 
   }
 
   const originalPrice = Number(purchaseRecord.amount)
-  const salePrice = Math.floor(originalPrice * 0.9)
   const purchaseId = purchaseTransactionId
 
-  await runTransaction(firestore, async (transaction) => {
-    await getTradeSettings(transaction)
+  const salePrice = await runTransaction(firestore, async (transaction) => {
+    const { feeFree } = await getTradeSettings(transaction)
     const snapshot = await transaction.get(ref)
     if (!snapshot.exists()) throw new Error('Je portfolio kon niet worden gevonden.')
     const latestPortfolio = snapshot.data() as Portfolio
@@ -187,34 +188,37 @@ export async function sellTrack(uid: string, holding: Holding): Promise<number> 
     }
 
     const at = Date.now()
+    const payout = latest.droppedFromEdition ? 0 : feeFree ? latest.price : Math.floor(originalPrice * 0.9)
+    if (!Number.isInteger(payout) || payout < 0) throw new Error('De actuele waarde van deze positie is ongeldig.')
     transaction.set(transactionRef, {
       playerId: uid,
       type: 'sell',
       rank: latest.rank,
       title: latest.title,
       artist: latest.artist,
-      amount: salePrice,
+      amount: payout,
       originalPrice,
-      payoutRate: 0.9,
+      payoutRate: latest.droppedFromEdition ? 0 : feeFree ? 1 : 0.9,
       purchaseTransactionId: purchaseId,
       at,
     })
     const nextHoldings = { ...(latestPortfolio.holdings ?? {}) }
     delete nextHoldings[key]
     transaction.update(ref, {
-      cash: latestPortfolio.cash + salePrice,
+      cash: latestPortfolio.cash + payout,
       holdings: nextHoldings,
       lastSale: {
         transactionId: transactionRef.id,
         purchaseTransactionId: purchaseId,
         rankKey: key,
         rank: latest.rank,
-        price: salePrice,
+        price: payout,
         originalPrice,
         at,
       },
       updatedAt: serverTimestamp(),
     })
+    return payout
   })
   return salePrice
 }
