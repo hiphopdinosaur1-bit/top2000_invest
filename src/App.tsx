@@ -345,7 +345,7 @@ export default function App() {
       const current = presenceStateRef.current
       const listening = current.isPlaying ? current.playing?.track : null
       try {
-        await setDoc(ref, { displayName: profile.displayName, photoData: profile.photoData || null, page: current.tab, trackTitle: listening?.title || '', artist: listening?.artist || '', rank: listening?.rank || 0, isTestAccount: false, updatedAt: Date.now() })
+        await setDoc(ref, { displayName: profile.displayName, photoData: profile.photoData || null, page: current.tab, trackTitle: listening?.title || '', artist: listening?.artist || '', rank: listening?.rank || 0, updatedAt: Date.now() })
       } catch (e) { if ((e as {code?:string}).code !== 'permission-denied') setNotice('Online-status kon tijdelijk niet worden bijgewerkt.') }
     }
     // Keep the test-account flag live: changing it in the admin panel must

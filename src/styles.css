@@ -1152,6 +1152,7 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 
 /* v21.7.6 — openbare Top 2000 Café groepschat */
 .community-chat-launcher{position:fixed;left:20px;bottom:20px;z-index:85;display:flex;align-items:center;gap:10px;min-height:62px;padding:8px 14px 8px 9px;border:1px solid rgba(255,255,255,.16);border-radius:16px;background:linear-gradient(135deg,#211f2a,#111117);color:#fff;box-shadow:0 12px 38px #0009;cursor:pointer;text-align:left}
+.community-chat-launcher{transition:transform .22s ease,border-color .22s ease}
 .community-chat-launcher:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.3)}
 .community-chat-launcher>img{width:48px;height:42px;object-fit:contain}
 .community-chat-launcher-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
