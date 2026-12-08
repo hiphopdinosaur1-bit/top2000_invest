@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { ArrowLeft, ArrowRight, CircleHelp, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 
-export type GuideTab = 'overview' | 'market' | 'collection' | 'forecast' | 'wildcard' | 'badges' | 'players' | 'history'
+export type GuideTab = 'overview' | 'market' | 'collection' | 'forecast' | 'wildcard' | 'badges' | 'players' | 'history' | 'final'
 
 type Props = {
   step: number
@@ -66,6 +66,11 @@ const pages: Array<{
     intro: 'Mijn transacties is je persoonlijke logboek. Hier vind je aankopen en verkopen met datum, nummer en het aantal verwerkte punten.',
     bullets: ['Een koop verlaagt je vrije saldo; een verkoop verhoogt het.', 'Controleer hier of een transactie is verwerkt en welk bedrag is geboekt.', 'Bij een vraag of foutmelding kan de beheerder dit overzicht gebruiken om mee te kijken.'],
     tryTitle: 'Bekijk je logboek', tryText: 'Open Mijn transacties en controleer of je eerdere aankopen en verkopen herkenbaar zijn.'
+  }  ,
+  {
+    tab: 'final', eyebrow: 'DIT WAS DE RONDLEIDING', visual: 'quiz', title: 'Blijf erbij: er komt meer aan.',
+    intro: 'Je kent nu de belangrijkste onderdelen van het spel. Je kunt vanaf hier zelfstandig verder.',
+    bullets: [], tryTitle: '', tryText: ''
   }
 ]
 
@@ -77,7 +82,8 @@ const focusSelectors: Record<GuideTab, string> = {
   wildcard: '.wildcard-panel',
   badges: '.badges-panel',
   players: '.players-panel',
-  history: '.players-panel'
+  history: '.players-panel',
+  final: ''
 }
 
 export default function GuideModal({ step, preview = false, onClose, onBack, onNext, onFinish }: Props) {
@@ -88,6 +94,7 @@ export default function GuideModal({ step, preview = false, onClose, onBack, onN
     let target: Element | null = null
     let frame = 0
     const focus = () => {
+      if (!focusSelectors[page.tab]) return
       target = document.querySelector(focusSelectors[page.tab])
       if (!target) return
       target.classList.add('guide-focus-target')
@@ -113,13 +120,15 @@ export default function GuideModal({ step, preview = false, onClose, onBack, onN
       <div className="guide-page-count">Onderdeel {step + 1} van {pages.length}{preview ? ' · beheerderstest' : ''}</div>
       <h2>{page.title}</h2>
       <p className="muted guide-intro">{page.intro}</p>
-      <div className="guide-steps">{page.bullets.map((bullet, index) => <div key={`${step}-${index}`}><b>{String(index + 1).padStart(2, '0')}</b><span><strong>{bullet}</strong></span></div>)}</div>
+      {page.tab !== 'final' && <div className="guide-steps">{page.bullets.map((bullet, index) => <div key={`${step}-${index}`}><b>{String(index + 1).padStart(2, '0')}</b><span><strong>{bullet}</strong></span></div>)}</div>}
       {page.rule && <div className="guide-example"><strong>Onthoud dit</strong><span>{page.rule}</span></div>}
-      <div className="guide-example guide-practice"><strong>{page.tryTitle}</strong><span>{page.tryText}</span><small>Je bevindt je nu op dit scherm. Kijk rond en probeer functies gerust uit; de rondleiding blijft open.</small></div>
+      {page.tab !== 'final' && <div className="guide-example guide-practice"><strong>{page.tryTitle}</strong><span>{page.tryText}</span><small>Je bevindt je nu op dit scherm. Kijk rond en probeer functies gerust uit; de rondleiding blijft open.</small></div>}
+      {page.tab === 'final' && <div className="guide-quiz-end"><img src="/top2000-logo.png" alt="Top 2000 Beleggingsspel"/><div className="guide-quiz-end-copy"><strong>Vanaf week 1: wekelijkse quizopdrachten</strong><p>In de toekomst kun je met wekelijkse Top 2000-quizopdrachten extra spelkapitaal verdienen. De precieze regels en beloningen maken we later bekend.</p><p>De quiz haalt vragen uit een grote vragenbank. We verdelen die zo slim mogelijk, zodat de kans klein is dat jij dezelfde vragen krijgt als andere spelers.</p><strong>Kom dus regelmatig terug.</strong></div></div>}
       {finalPage && <>
         <div className="guide-example guide-finish-help"><strong>Later nog eens uitleg nodig?</strong><span>Na afloop kun je de rondleiding altijd opnieuw openen via het vraagteken (?) rechtsboven.</span></div>
-        <div className="guide-example guide-quiz-preview"><strong>Vanaf week 1: wekelijkse Top 2000-quiz</strong><span>We werken aan een quiz met wekelijkse opdrachten waarmee je in de toekomst extra spelkapitaal kunt verdienen. De bedoeling is om vanaf de eerste speelweek met de wekelijkse opdrachten te starten. De precieze spelregels, beloningen en werking maken we later bekend.</span><span>De quiz put uit een grote vragenbank. Vragen worden zo verdeeld dat spelers zo min mogelijk dezelfde vragen krijgen. Daardoor blijft meedoen verrassend, ook als je regelmatig terugkomt.</span><small>Kom af en toe terug om te zien wanneer de quiz start en hoe je kunt meedoen.</small></div>
+
       </>}
+      {page.tab === 'final' && <div className="guide-example guide-finish-help"><strong>Handleiding later opnieuw bekijken?</strong><span>Klik op het vraagteken (?) bovenin de website om deze rondleiding op elk moment opnieuw te openen.</span></div>}
       <div className="guide-footer">
         <button className="sell-button" onClick={onBack} disabled={step === 0}><ArrowLeft size={15}/> Vorige</button>
         {finalPage
