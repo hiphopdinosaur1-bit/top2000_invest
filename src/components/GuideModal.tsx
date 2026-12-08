@@ -128,7 +128,7 @@ export default function GuideModal({ step, preview = false, onClose, onBack, onN
         <div className="guide-example guide-finish-help"><strong>Later nog eens uitleg nodig?</strong><span>Na afloop kun je de rondleiding altijd opnieuw openen via het vraagteken (?) rechtsboven.</span></div>
 
       </>}
-      {page.tab === 'final' && <div className="guide-example guide-finish-help"><strong>Handleiding later opnieuw bekijken?</strong><span>Klik op het vraagteken (?) bovenin de website om deze rondleiding op elk moment opnieuw te openen.</span></div>}
+      {page.tab === 'final' && <div className="guide-example guide-contact-help"><strong>Vragen, ideeën of iets gevonden dat niet goed werkt?</strong><span>Laat het weten via <a href="mailto:roykienhuis@hotmail.com">roykienhuis@hotmail.com</a>. Ook verzoeken om nummers, functies of andere onderdelen toe te voegen zijn welkom.</span></div>}
       <div className="guide-footer">
         <button className="sell-button" onClick={onBack} disabled={step === 0}><ArrowLeft size={15}/> Vorige</button>
         {finalPage
