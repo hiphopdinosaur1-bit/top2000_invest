@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, getDocs, orderBy, query, serverTimestamp, updateDoc, writeBatch, type Firestore } from 'firebase/firestore'
-import { BookOpen, ExternalLink, Plus, Search, Trash2 } from 'lucide-react'
+import { BookOpen, ExternalLink, Plus, Search, Trash2, ArrowLeft, ArrowRight, Undo2, Sparkles } from 'lucide-react'
 import { expandedQuestionSeeds } from '../data/question-bank-seed'
 
 type QuestionStatus = 'draft' | 'approved' | 'archived'
@@ -16,6 +16,9 @@ type Question = {
   sourceUrl: string
   status: QuestionStatus
   editionScope: string
+  editionYear?: number | null
+  listFingerprint?: string | null
+  generatedKey?: string | null
   createdAt?: unknown
 }
 
@@ -40,7 +43,7 @@ const starterQuestions: Omit<Question, 'id' | 'createdAt'>[] = [
   ...expandedQuestionSeeds,
 ]
 
-export default function QuestionBankAdmin({ db }: { db: Firestore | null }) {
+export default function QuestionBankAdmin({ db, activeEdition = 'Top 2000 2025', tracks = [] }: { db: Firestore | null; activeEdition?: string; tracks?: Array<{ rank: number; title: string; artist: string; previousRank?: number | null }> }) {
   const [questions, setQuestions] = useState<Question[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -49,8 +52,14 @@ export default function QuestionBankAdmin({ db }: { db: Firestore | null }) {
   const [search, setSearch] = useState('')
   const [revealedAnswers, setRevealedAnswers] = useState<Set<string>>(() => new Set())
   const [statusFilter, setStatusFilter] = useState<'all' | QuestionStatus>('all')
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'always' | 'edition'>('all')
   const [showForm, setShowForm] = useState(false)
-  const [draft, setDraft] = useState({ question: '', options: ['', '', '', ''], correctAnswer: '', explanation: '', category: 'Artiesten' as Question['category'], difficulty: 'Gemiddeld' as Question['difficulty'], sourceTitle: '', sourceUrl: '', editionScope: 'Permanent' })
+  const [reviewMode, setReviewMode] = useState(true)
+  const [undoItem, setUndoItem] = useState<{ id: string; status: QuestionStatus } | null>(null)
+  const pointerStart = useRef<number | null>(null)
+  const activeYear = Number(activeEdition.match(/20\d{2}/g)?.at(-1) || new Date().getFullYear())
+  const listFingerprint = useMemo(() => { let hash = 2166136261; const value = tracks.map(t => `${t.rank}|${t.title}|${t.artist}`).join('\n'); for (let i=0;i<value.length;i++) { hash ^= value.charCodeAt(i); hash = Math.imul(hash,16777619) }; return (hash >>> 0).toString(16) }, [tracks])
+  const [draft, setDraft] = useState({ question: '', options: ['', '', '', ''], correctAnswer: '', explanation: '', category: 'Artiesten' as Question['category'], difficulty: 'Gemiddeld' as Question['difficulty'], sourceTitle: '', sourceUrl: '', editionScope: 'Altijd' })
 
   async function loadQuestions() {
     if (!db) { setLoading(false); return }
@@ -95,8 +104,8 @@ export default function QuestionBankAdmin({ db }: { db: Firestore | null }) {
     }
     setBusy(true); setError(''); setMessage('')
     try {
-      await addDoc(collection(db, 'questionBank'), { ...draft, question: draft.question.trim(), options, correctAnswer: draft.correctAnswer.trim(), explanation: draft.explanation.trim(), sourceTitle: draft.sourceTitle.trim(), sourceUrl: draft.sourceUrl.trim(), status: 'draft', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), schemaVersion: 1 })
-      setDraft({ question: '', options: ['', '', '', ''], correctAnswer: '', explanation: '', category: 'Artiesten', difficulty: 'Gemiddeld', sourceTitle: '', sourceUrl: '', editionScope: 'Permanent' })
+      await addDoc(collection(db, 'questionBank'), { ...draft, question: draft.question.trim(), options, correctAnswer: draft.correctAnswer.trim(), explanation: draft.explanation.trim(), sourceTitle: draft.sourceTitle.trim(), sourceUrl: draft.sourceUrl.trim(), status: 'draft', editionYear: Number(draft.editionScope.match(/20\d{2}/)?.[0]) || null, listFingerprint: Number(draft.editionScope.match(/20\d{2}/)?.[0]) === activeYear ? listFingerprint : null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), schemaVersion: 1 })
+      setDraft({ question: '', options: ['', '', '', ''], correctAnswer: '', explanation: '', category: 'Artiesten', difficulty: 'Gemiddeld', sourceTitle: '', sourceUrl: '', editionScope: 'Altijd' })
       setShowForm(false); await loadQuestions(); setMessage('Vraag opgeslagen als concept.');
     } catch (e) { setError(e instanceof Error ? e.message : 'De vraag kon niet worden opgeslagen.') }
     finally { setBusy(false) }
@@ -108,6 +117,40 @@ export default function QuestionBankAdmin({ db }: { db: Firestore | null }) {
     catch (e) { setError(e instanceof Error ? e.message : 'Status kon niet worden gewijzigd.') }
     finally { setBusy(false) }
   }
+  async function reviewQuestion(q: Question, status: 'approved' | 'archived') {
+    setUndoItem({ id: q.id, status: q.status })
+    await changeStatus(q, status)
+  }
+  async function undoReview() {
+    if (!undoItem || !db || busy) return
+    const q = questions.find(item => item.id === undoItem.id)
+    if (!q) return
+    await changeStatus(q, undoItem.status)
+    setUndoItem(null)
+  }
+  async function generateEditionQuestions() {
+    if (!db || busy || tracks.length < 10) { setError('De actieve Top 2000-lijst is niet beschikbaar of bevat te weinig nummers.'); return }
+    setBusy(true); setError(''); setMessage('')
+    try {
+      const year = activeYear
+      const targets = [1, 2, 3, 10, 25].map(rank => tracks.find(track => track.rank === rank)).filter((track): track is typeof tracks[number] => Boolean(track))
+      const existingKeys = new Set(questions.filter(q => q.editionYear === year && q.listFingerprint === listFingerprint).map(q => q.generatedKey).filter(Boolean))
+      const generated = targets.map((target, index) => {
+        const distractors = tracks.filter(track => track.rank !== target.rank).sort((a,b) => Math.abs(a.rank-target.rank)-Math.abs(b.rank-target.rank)).slice(0, 3).map(track => `${track.title} – ${track.artist}`)
+        const correct = `${target.title} – ${target.artist}`
+        const options = [correct, ...distractors].sort((a,b) => a.localeCompare(b, 'nl-NL'))
+        return { question: `Welk nummer staat in de Top 2000 van ${year} op positie #${target.rank}?`, options, correctAnswer: correct, explanation: `Volgens de door de beheerder geüploade Top 2000-lijst van ${year} staat ${correct} op positie #${target.rank}.`, category: 'Top 2000' as const, difficulty: index < 2 ? 'Makkelijk' as const : 'Gemiddeld' as const, sourceTitle: `Geüploade Top 2000-lijst ${year}`, sourceUrl: 'https://www.nporadio2.nl/top2000', status: 'draft' as const, editionScope: `Editie ${year}`, editionYear: year, listFingerprint, generatedKey: `rank-${target.rank}` }
+      }).filter(q => !existingKeys.has(q.generatedKey))
+      if (generated.length) {
+        const batch = writeBatch(db)
+        generated.forEach(q => batch.set(doc(collection(db, 'questionBank')), { ...q, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), schemaVersion: 2 }))
+        await batch.commit()
+      }
+      await loadQuestions()
+      setMessage(`${generated.length} nieuwe conceptvragen gemaakt voor de Top 2000 van ${year}. Ze zijn gekoppeld aan deze exacte lijstversie en moeten eerst worden beoordeeld.`)
+    } catch (e) { setError(e instanceof Error ? e.message : 'De editievragen konden niet worden gegenereerd.') }
+    finally { setBusy(false) }
+  }
   async function removeQuestion(q: Question) {
     if (!db || busy || !window.confirm(`Vraag definitief verwijderen?\n\n${q.question}`)) return
     setBusy(true); setError('')
@@ -116,17 +159,29 @@ export default function QuestionBankAdmin({ db }: { db: Firestore | null }) {
     finally { setBusy(false) }
   }
 
-  const filtered = useMemo(() => questions.filter(q => (statusFilter === 'all' || q.status === statusFilter) && `${q.question} ${q.category} ${q.sourceTitle}`.toLocaleLowerCase('nl-NL').includes(search.toLocaleLowerCase('nl-NL'))), [questions, statusFilter, search])
+  const filtered = useMemo(() => questions.filter(q => (statusFilter === 'all' || q.status === statusFilter) && (scopeFilter === 'all' || (scopeFilter === 'always' ? ['Permanent','Altijd','Editiehistorie'].includes(q.editionScope) : !['Permanent','Altijd','Editiehistorie'].includes(q.editionScope))) && `${q.question} ${q.category} ${q.sourceTitle}`.toLocaleLowerCase('nl-NL').includes(search.toLocaleLowerCase('nl-NL'))), [questions, statusFilter, scopeFilter, search])
+  const reviewQueue = filtered.filter(q => q.status === 'draft')
+  const reviewCard = reviewQueue[0] ?? null
+  const swipe = (delta: number) => { if (!reviewCard || busy || Math.abs(delta) < 70) return; void reviewQuestion(reviewCard, delta > 0 ? 'approved' : 'archived') }
   const count = (status: QuestionStatus) => questions.filter(q => q.status === status).length
 
   return <div className="question-bank-admin">
-    <div className="question-bank-intro"><div><div className="eyebrow"><BookOpen size={14}/> CONTENTLAB · ALLEEN BEHEER</div><h3>Vragenbank – contentvoorraad</h3><p className="muted">Verzamel en controleer vragen over de Top 2000, nummers en artiesten. De importset bevat {starterQuestions.length} startvragen. Nieuwe vragen worden standaard als concept opgeslagen. Er is nog geen spelersweergave, weekplanning, score of challenge actief.</p></div><span className="neutral-tag">BEHEER PRIVÉ</span></div>
+    <div className="question-bank-intro"><div><div className="eyebrow"><BookOpen size={14}/> CONTENTLAB · ALLEEN BEHEER</div><h3>Vragenbank – contentvoorraad</h3><p className="muted">Verzamel en controleer vragen over de Top 2000, nummers en artiesten. De importset bevat {starterQuestions.length} startvragen. Beoordeel concepten met een swipe: rechts goedkeuren, links afwijzen. Afgewezen vragen blijven bewaard in het archief.</p></div><span className="neutral-tag">BEHEER PRIVÉ</span></div>
     <div className="question-bank-stats"><div><strong>{questions.length}</strong><small>Totaal</small></div><div><strong>{count('draft')}</strong><small>Concept</small></div><div><strong>{count('approved')}</strong><small>Goedgekeurd</small></div><div><strong>{count('archived')}</strong><small>Gearchiveerd</small></div></div>
     <div className="question-bank-sources"><strong>Bronnenbeleid</strong><p><b>NPO Radio 2</b> is de primaire bron voor Top 2000-regels, de officiële editiehistorie en gepubliceerde artiestenstatistieken. Vragen over posities en eerste verschijningen zijn afgeleid van het meegeleverde historische projectoverzicht (1999–2025); de uitleg benoemt dat expliciet, zodat dit niet wordt verward met releasejaren. Voor aanvullende artiestenmetadata blijven <b>MusicBrainz</b> en <b>Wikidata</b> mogelijke controlebronnen. Iedere vraag heeft een bronlink en toelichting. De vragen zijn zelf geformuleerd en geen overgenomen quizvragen. Let op: het projectbestand bevat 4.925 unieke rijen, terwijl een NPO-artikel voor 2025 4.927 nummers noemt; daarom gebruiken we geen vragen over het totale aantal unieke nummers totdat die twee ontbrekende records zijn uitgezocht.</p><div className="question-source-links"><a href={NPO_STATS} target="_blank" rel="noreferrer">NPO Top 2000-statistieken <ExternalLink size={12}/></a><a href={NPO_FAQ} target="_blank" rel="noreferrer">NPO veelgestelde vragen <ExternalLink size={12}/></a><a href={NPO_HOF} target="_blank" rel="noreferrer">NPO hofleveranciers 2025 <ExternalLink size={12}/></a><a href="https://musicbrainz.org/doc/MusicBrainz_API" target="_blank" rel="noreferrer">MusicBrainz API <ExternalLink size={12}/></a><a href="https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service" target="_blank" rel="noreferrer">Wikidata SPARQL <ExternalLink size={12}/></a></div></div>
-    <div className="question-bank-toolbar"><label className="search-box"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Zoek vragen of bron…"/></label><select value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)}><option value="all">Alle statussen</option><option value="draft">Concept</option><option value="approved">Goedgekeurd</option><option value="archived">Gearchiveerd</option></select><button className="sell-button" onClick={() => setShowForm(v => !v)}><Plus size={14}/> Eigen vraag</button><button className="buy-button" disabled={busy} onClick={() => void addStarterSet()}>Importeer {starterQuestions.length} conceptvragen</button></div>
+    <div className="question-bank-toolbar"><label className="search-box"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Zoek vragen of bron…"/></label><select value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)}><option value="all">Alle statussen</option><option value="draft">Concept</option><option value="approved">Goedgekeurd</option><option value="archived">Gearchiveerd</option></select><select value={scopeFilter} onChange={e => setScopeFilter(e.target.value as typeof scopeFilter)}><option value="all">Alle geldigheid</option><option value="always">Altijd-vragen</option><option value="edition">Editievragen</option></select><button className="sell-button" onClick={() => setShowForm(v => !v)}><Plus size={14}/> Eigen vraag</button><button className="sell-button" disabled={busy || tracks.length < 10} onClick={() => void generateEditionQuestions()}><Sparkles size={14}/> Genereer vragen voor {activeYear}</button><button className="buy-button" disabled={busy} onClick={() => void addStarterSet()}>Importeer {starterQuestions.length} conceptvragen</button></div>
     {message && <div className="notice success import-notice">{message}</div>}{error && <div className="notice error import-notice">{error}</div>}
-    {showForm && <div className="question-editor"><h4>Nieuwe vraag toevoegen</h4><label>Vraag<input value={draft.question} onChange={e => setDraft(d => ({...d, question:e.target.value}))} placeholder="Bijvoorbeeld: Welke band bracht…?"/></label><div className="question-option-grid">{draft.options.map((option,i)=><label key={i}>Antwoord {i+1}<input value={option} onChange={e => setDraft(d => ({...d, options:d.options.map((v,j)=>j===i?e.target.value:v)}))}/></label>)}</div><label>Juiste antwoord<select value={draft.correctAnswer} onChange={e => setDraft(d => ({...d,correctAnswer:e.target.value}))}><option value="">Kies het juiste antwoord…</option>{draft.options.filter(x=>x.trim()).map(x=><option key={x} value={x.trim()}>{x}</option>)}</select></label><label>Toelichting<textarea value={draft.explanation} onChange={e => setDraft(d => ({...d,explanation:e.target.value}))} rows={2}/></label><div className="question-option-grid"><label>Categorie<select value={draft.category} onChange={e => setDraft(d => ({...d,category:e.target.value as Question['category']}))}><option>Artiesten</option><option>Top 2000</option><option>Nummers</option><option>Muziekgeschiedenis</option></select></label><label>Moeilijkheid<select value={draft.difficulty} onChange={e => setDraft(d => ({...d,difficulty:e.target.value as Question['difficulty']}))}><option>Makkelijk</option><option>Gemiddeld</option><option>Moeilijk</option></select></label><label>Geldigheid<select value={draft.editionScope} onChange={e => setDraft(d => ({...d,editionScope:e.target.value}))}><option>Permanent</option><option>Editiehistorie</option><option>T/m 2025</option><option>Top 2000 2026</option></select></label></div><div className="question-option-grid"><label>Bronnaam<input value={draft.sourceTitle} onChange={e => setDraft(d => ({...d,sourceTitle:e.target.value}))} placeholder="Naam van de bron"/></label><label>Bron-URL (https)<input value={draft.sourceUrl} onChange={e => setDraft(d => ({...d,sourceUrl:e.target.value}))} placeholder="https://…"/></label></div><div className="question-editor-actions"><button className="sell-button" onClick={() => setShowForm(false)}>Annuleren</button><button className="buy-button" disabled={busy} onClick={() => void addQuestion()}>Opslaan als concept</button></div></div>}
-    {loading ? <div className="chart-empty">Vragenbank laden…</div> : filtered.length ? <div className="question-list">{filtered.map(q => <article className="question-card" key={q.id}><div className="question-card-top"><div><span className="question-meta">{q.category} · {q.difficulty} · {q.editionScope}</span><h4>{q.question}</h4></div><select aria-label={`Status van ${q.question}`} value={q.status} disabled={busy} onChange={e => void changeStatus(q,e.target.value as QuestionStatus)}><option value="draft">Concept</option><option value="approved">Goedgekeurd</option><option value="archived">Gearchiveerd</option></select></div><ol type="A">{q.options.map((o,i)=><li className={revealedAnswers.has(q.id) && o===q.correctAnswer?'is-correct':''} key={`${q.id}-${i}`}>{o}{revealedAnswers.has(q.id) && o===q.correctAnswer?' ✓':''}</li>)}</ol>{revealedAnswers.has(q.id) ? <>{q.explanation && <p className="muted question-explanation">{q.explanation}</p>}<button className="text-action question-answer-toggle" type="button" onClick={() => setRevealedAnswers(current => { const next = new Set(current); next.delete(q.id); return next })}>Verberg antwoord en uitleg</button></> : <button className="sell-button question-answer-toggle" type="button" onClick={() => setRevealedAnswers(current => new Set(current).add(q.id))}>Toon antwoord en uitleg</button>}<div className="question-card-foot"><a href={q.sourceUrl} target="_blank" rel="noreferrer">{q.sourceTitle} <ExternalLink size={12}/></a><button className="text-action" disabled={busy} onClick={() => void removeQuestion(q)}><Trash2 size={13}/> Verwijderen</button></div></article>)}</div> : <div className="chart-empty">{questions.length ? 'Geen vragen gevonden met deze filters.' : 'De vragenbank is nog leeg. Importeer de conceptvragen om te beginnen.'}</div>}
+    <section className="question-swipe-review"><div className="question-swipe-head"><div><span className="eyebrow">SNEL BEOORDELEN</span><strong>Concepten op volgorde</strong><small>{reviewQueue.length ? `1 van ${reviewQueue.length} in deze stap · ${reviewQueue.length} te beoordelen` : 'Geen conceptvragen in deze selectie'}</small></div><button className="text-action" onClick={() => setReviewMode(value => !value)}>{reviewMode ? 'Verberg beoordeling' : 'Toon beoordeling'}</button></div>
+      {reviewMode && reviewCard && <article className="question-swipe-card" tabIndex={0} role="group" aria-label="Beoordeel vraag; pijltje links wijst af, pijltje rechts keurt goed" onKeyDown={event => { if (event.key === 'ArrowLeft') { event.preventDefault(); void reviewQuestion(reviewCard, 'archived') } else if (event.key === 'ArrowRight') { event.preventDefault(); void reviewQuestion(reviewCard, 'approved') } }} onPointerDown={event => { pointerStart.current = event.clientX; event.currentTarget.setPointerCapture(event.pointerId) }} onPointerUp={event => { if (pointerStart.current !== null) swipe(event.clientX - pointerStart.current); pointerStart.current = null }} onPointerCancel={() => { pointerStart.current = null }}>
+        <div className="question-meta">{reviewCard.category} · {reviewCard.difficulty} · {reviewCard.editionScope === 'Permanent' ? 'Altijd' : reviewCard.editionScope}</div><h4>{reviewCard.question}</h4><ol type="A">{reviewCard.options.map((option, index) => <li key={`${reviewCard.id}-${index}`} className={revealedAnswers.has(reviewCard.id) && option === reviewCard.correctAnswer ? 'is-correct' : ''}>{option}{revealedAnswers.has(reviewCard.id) && option === reviewCard.correctAnswer ? ' ✓' : ''}</li>)}</ol>
+        {revealedAnswers.has(reviewCard.id) ? <><p className="muted question-explanation">**Antwoord:** {reviewCard.correctAnswer}{reviewCard.explanation ? ` · ${reviewCard.explanation}` : ''}</p><button className="text-action" onClick={() => setRevealedAnswers(current => { const next = new Set(current); next.delete(reviewCard.id); return next })}>Verberg antwoord en uitleg</button></> : <button className="sell-button" onClick={() => setRevealedAnswers(current => new Set(current).add(reviewCard.id))}>Toon antwoord en uitleg</button>}
+        <div className="question-swipe-actions"><button className="question-reject" disabled={busy} onClick={() => void reviewQuestion(reviewCard, 'archived')}><ArrowLeft size={17}/> Afwijzen</button><button className="question-approve" disabled={busy} onClick={() => void reviewQuestion(reviewCard, 'approved')}>Goedkeuren <ArrowRight size={17}/></button></div><small className="chart-disclaimer">Sleep naar links om af te wijzen of naar rechts om goed te keuren. Pijltje links/rechts en de knoppen werken ook.</small>
+      </article>}
+      {reviewMode && !reviewCard && <div className="chart-empty">Alle conceptvragen in deze selectie zijn beoordeeld.</div>}
+      {undoItem && <button className="text-action question-undo" disabled={busy} onClick={() => void undoReview()}><Undo2 size={14}/> Laatste beoordeling ongedaan maken</button>}
+    </section>
+    {showForm && <div className="question-editor"><h4>Nieuwe vraag toevoegen</h4><label>Vraag<input value={draft.question} onChange={e => setDraft(d => ({...d, question:e.target.value}))} placeholder="Bijvoorbeeld: Welke band bracht…?"/></label><div className="question-option-grid">{draft.options.map((option,i)=><label key={i}>Antwoord {i+1}<input value={option} onChange={e => setDraft(d => ({...d, options:d.options.map((v,j)=>j===i?e.target.value:v)}))}/></label>)}</div><label>Juiste antwoord<select value={draft.correctAnswer} onChange={e => setDraft(d => ({...d,correctAnswer:e.target.value}))}><option value="">Kies het juiste antwoord…</option>{draft.options.filter(x=>x.trim()).map(x=><option key={x} value={x.trim()}>{x}</option>)}</select></label><label>Toelichting<textarea value={draft.explanation} onChange={e => setDraft(d => ({...d,explanation:e.target.value}))} rows={2}/></label><div className="question-option-grid"><label>Categorie<select value={draft.category} onChange={e => setDraft(d => ({...d,category:e.target.value as Question['category']}))}><option>Artiesten</option><option>Top 2000</option><option>Nummers</option><option>Muziekgeschiedenis</option></select></label><label>Moeilijkheid<select value={draft.difficulty} onChange={e => setDraft(d => ({...d,difficulty:e.target.value as Question['difficulty']}))}><option>Makkelijk</option><option>Gemiddeld</option><option>Moeilijk</option></select></label><label>Geldigheid<select value={draft.editionScope} onChange={e => setDraft(d => ({...d,editionScope:e.target.value}))}><option>Altijd</option><option>Editiehistorie</option>{[activeYear - 1, activeYear, activeYear + 1].map(year => <option key={year}>Editie {year}</option>)}</select></label></div><div className="question-option-grid"><label>Bronnaam<input value={draft.sourceTitle} onChange={e => setDraft(d => ({...d,sourceTitle:e.target.value}))} placeholder="Naam van de bron"/></label><label>Bron-URL (https)<input value={draft.sourceUrl} onChange={e => setDraft(d => ({...d,sourceUrl:e.target.value}))} placeholder="https://…"/></label></div><div className="question-editor-actions"><button className="sell-button" onClick={() => setShowForm(false)}>Annuleren</button><button className="buy-button" disabled={busy} onClick={() => void addQuestion()}>Opslaan als concept</button></div></div>}
+    {loading ? <div className="chart-empty">Vragenbank laden…</div> : filtered.length ? <div className="question-list">{filtered.map(q => <article className="question-card" key={q.id}><div className="question-card-top"><div><span className="question-meta">{q.category} · {q.difficulty} · {q.editionScope === 'Permanent' ? 'Altijd' : q.editionScope}</span><h4>{q.question}</h4></div><select aria-label={`Status van ${q.question}`} value={q.status} disabled={busy} onChange={e => void changeStatus(q,e.target.value as QuestionStatus)}><option value="draft">Concept</option><option value="approved">Goedgekeurd</option><option value="archived">Gearchiveerd</option></select></div><ol type="A">{q.options.map((o,i)=><li className={revealedAnswers.has(q.id) && o===q.correctAnswer?'is-correct':''} key={`${q.id}-${i}`}>{o}{revealedAnswers.has(q.id) && o===q.correctAnswer?' ✓':''}</li>)}</ol>{revealedAnswers.has(q.id) ? <>{q.explanation && <p className="muted question-explanation">{q.explanation}</p>}<button className="text-action question-answer-toggle" type="button" onClick={() => setRevealedAnswers(current => { const next = new Set(current); next.delete(q.id); return next })}>Verberg antwoord en uitleg</button></> : <button className="sell-button question-answer-toggle" type="button" onClick={() => setRevealedAnswers(current => new Set(current).add(q.id))}>Toon antwoord en uitleg</button>}<div className="question-card-foot"><a href={q.sourceUrl} target="_blank" rel="noreferrer">{q.sourceTitle} <ExternalLink size={12}/></a><button className="text-action" disabled={busy} onClick={() => void removeQuestion(q)}><Trash2 size={13}/> Verwijderen</button></div></article>)}</div> : <div className="chart-empty">{questions.length ? 'Geen vragen gevonden met deze filters.' : 'De vragenbank is nog leeg. Importeer de conceptvragen om te beginnen.'}</div>}
     <p className="chart-disclaimer">Goedgekeurd betekent alleen dat de vraag inhoudelijk is nagekeken. Het publiceert niets naar spelers. Publicatie en wekelijkse challenges worden pas in een latere release gebouwd na jouw expliciete akkoord.</p>
   </div>
 }

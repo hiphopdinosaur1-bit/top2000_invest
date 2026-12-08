@@ -1,6 +1,6 @@
 # Projectstatus – Top 2000 Beleggingsspel
 
-Actuele bronrelease: **v21.1.0** (opgebouwd uit v21.0.1).
+Actuele bronrelease: **v21.2.0** (opgebouwd uit v21.1.0).
 
 ## v21.0.0
 - Prognosedashboard opgesplitst in Prognose, Muziekmomentum en Modelcontrole; gewone dashboard blijft ongewijzigd.
@@ -29,3 +29,13 @@ Zie `BUILD-NOTES-v21.0.0.md` voor installatie, eenmalige secrets-configuratie, F
 - De jaarovergang blijft geblokkeerd totdat de wildcardcontrole geladen is en alle inzendingen beoordeeld zijn. Een concepteditie kan na verversen vanuit het editie-archief worden hervat.
 - Nieuwe Firestore-collectie `wildcardResults` bewaart de gecontroleerde uitkomst en voorkomt dubbele uitbetaling. Publiceer `firestore.rules` apart in Firebase voordat je de nieuwe wildcardcontrole gebruikt.
 - Zie `BUILD-NOTES-v21.1.0.md` voor details en validatiebeperkingen.
+
+
+## v21.2.0
+- Prognose is opnieuw opgebouwd rond één centrale koersgrafiek; actuele Apple Music/Deezer-momentumdata staat bij het geselecteerde nummer en modeluitleg/modelcontrole zijn uitklapbaar.
+- Totale portfolioprognose telt vrij saldo plus verwachte waarde van de posities; de berekening gebruikt de spelkoers `2.001 - voorspelde notering` en houdt huidige waarde aan voor posities zonder bruikbare voorspelling.
+- Vragenbank heeft een swipebeoordeling (rechts goedkeuren, links archiveren), knoppen, toetsenbordpijlen en ongedaan maken. Er is een filter voor Altijd-vragen versus editievragen.
+- Bij het opslaan van een nieuwe editie worden rangvragen voor posities 1, 2, 3, 10 en 25 en waar de lijstkoppelingen dit toelaten vragen over grootste stijger, grootste daler en hoogste nieuwe binnenkomer als concepten aangemaakt. Elke vraag wordt gekoppeld aan de editie-ID en een fingerprint van de exacte lijst.
+- Introductie heeft per stap een eigen visuele illustratie.
+- Genrebeheer behoudt de bestaande gratis MusicBrainz/TheAudioDB-route en automatische fallback; er is geen onbetrouwbare Chosic-scraper toegevoegd.
+- Zie `BUILD-NOTES-v21.2.0.md` voor details en validatiebeperkingen.
