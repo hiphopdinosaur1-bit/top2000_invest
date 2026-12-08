@@ -1192,3 +1192,11 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 @media(max-width:600px){.community-chat-launcher{left:10px;bottom:10px;min-height:54px;padding:6px 10px 6px 7px;gap:7px}.community-chat-launcher>img{width:39px;height:35px}.community-chat-launcher-copy strong{font-size:10px}.community-chat-launcher-copy small{font-size:9px}.community-chat-popup{left:8px;bottom:74px;width:calc(100vw - 16px);height:min(560px,calc(100vh - 92px))}}
 .community-chat-load-older{align-self:center;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(255,255,255,.06);color:#c9c3cf;padding:6px 12px;font-size:10px;cursor:pointer}
 .community-chat-load-older:disabled{opacity:.55;cursor:wait}
+
+/* v21.7.7 — legenda chatstatus in rondleiding */
+.guide-chat-signals{display:flex;flex-direction:column;gap:7px;margin-top:12px}
+.guide-chat-signals>span{display:flex;align-items:flex-start;gap:8px;font-size:11px;line-height:1.45;color:var(--muted,#aaa)}
+.guide-chat-dot{display:inline-block;width:9px;height:9px;flex:0 0 9px;margin-top:3px;border-radius:50%}
+.guide-chat-dot-normal{background:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.14)}
+.guide-chat-dot-important{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.14)}
+.guide-chat-dot-unread{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.14)}
