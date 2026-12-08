@@ -1649,35 +1649,75 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 }
 
 @media (min-width: 601px) and (hover: hover) {
+  /* Desktop: compacte kaart als standaard; hover schuift de volledige launcher open.
+     De knop opent de chat uitsluitend via click (React onClick blijft ongewijzigd). */
   .community-chat-launcher {
-    left: 0;
-    bottom: 24px;
-    width: 58px;
-    min-height: 72px;
-    height: 72px;
-    padding: 8px 4px;
-    gap: 0;
+    left: 8px;
+    bottom: 62px;
+    width: 116px;
+    min-height: 144px;
+    height: 144px;
+    padding: 18px 12px;
+    gap: 8px;
     justify-content: center;
+    align-items: center;
     flex-direction: column;
-    border-radius: 0 13px 13px 0;
+    border-radius: 0 22px 22px 0;
     border-left: 0;
-    transform: translateX(calc(-100% + 18px));
-    transition: transform .24s cubic-bezier(.2,.8,.2,1), border-color .2s ease;
+    overflow: hidden;
+    transform: translateX(0);
+    transition: width .28s cubic-bezier(.2,.8,.2,1), height .28s cubic-bezier(.2,.8,.2,1), padding .28s ease, border-color .2s ease;
   }
   .community-chat-launcher:hover,
   .community-chat-launcher:focus-visible {
-    transform: translateX(0);
+    width: 280px;
+    min-height: 72px;
+    height: 72px;
+    padding: 8px 14px 8px 9px;
+    gap: 10px;
+    justify-content: flex-start;
+    flex-direction: row;
+    border-radius: 0 16px 16px 0;
+    border-color: rgba(255,255,255,.3);
   }
-  .community-chat-launcher > img { width: 38px; height: 36px; }
-  .community-chat-launcher-copy { display: none; }
-  .community-chat-status-dot { position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; }
-  .community-chat-unread-dot { right: 3px; top: 3px; }
-  .community-chat-popup {
-    left: 0;
-    bottom: 24px;
-    transform-origin: left center;
-    animation: community-chat-slide-in .24s cubic-bezier(.2,.8,.2,1) both;
+  .community-chat-launcher > img {
+    width: 80px;
+    height: 60px;
+    flex: 0 0 auto;
+    transition: width .28s ease, height .28s ease;
   }
+  .community-chat-launcher:hover > img,
+  .community-chat-launcher:focus-visible > img {
+    width: 48px;
+    height: 42px;
+  }
+  .community-chat-launcher-copy {
+    display: flex;
+    max-width: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-width .28s ease, opacity .18s ease;
+  }
+  .community-chat-launcher:hover .community-chat-launcher-copy,
+  .community-chat-launcher:focus-visible .community-chat-launcher-copy {
+    max-width: 175px;
+    opacity: 1;
+  }
+  .community-chat-status-dot {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    width: 10px;
+    height: 10px;
+  }
+  .community-chat-launcher:hover .community-chat-status-dot,
+  .community-chat-launcher:focus-visible .community-chat-status-dot {
+    right: 12px;
+    bottom: auto;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .community-chat-unread-dot { right: 8px; top: 8px; }
 }
 @keyframes community-chat-slide-in {
   from { opacity: 0; transform: translateX(-18px); }
