@@ -132,7 +132,7 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
   const important=Boolean(latest?.isImportant)
   const unread=Boolean(latest?.id && latest.id!==lastSeenId && !open)
   return <>
-    <button className={`community-chat-launcher ${important?'has-important':''} ${unread?'has-unread':''}`} onClick={open?()=>setOpen(false):openChat} aria-label={open?'Top 2000 Café sluiten':'Open Top 2000 Café'} aria-expanded={open}>
+    <button className={`community-chat-launcher ${important?'has-important':''} ${unread?'has-unread':''} ${open?'is-open':''}`} onClick={open?()=>setOpen(false):openChat} aria-label={open?'Top 2000 Café sluiten':'Open Top 2000 Café'} aria-expanded={open}>
       <img src="/top2000-logo.png" alt=""/><span className="community-chat-launcher-copy"><strong>TOP 2000 CAFÉ</strong><small>Live communitychat</small></span><i className="community-chat-status-dot"/>
       {unread&&<span className="community-chat-unread-dot"/>}
     </button>
