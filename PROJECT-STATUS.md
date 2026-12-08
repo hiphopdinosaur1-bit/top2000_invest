@@ -1,6 +1,6 @@
 # Projectstatus – Top 2000 Beleggingsspel
 
-Actuele bronrelease: **v21.0.0** (opgebouwd uit v20.2.1).
+Actuele bronrelease: **v21.1.0** (opgebouwd uit v21.0.1).
 
 ## v21.0.0
 - Prognosedashboard opgesplitst in Prognose, Muziekmomentum en Modelcontrole; gewone dashboard blijft ongewijzigd.
@@ -20,3 +20,12 @@ Zie `BUILD-NOTES-v21.0.0.md` voor installatie, eenmalige secrets-configuratie, F
 - Handmatige genreselectie verwijdert `onbekend` zodra een echt genre gekozen wordt (en andersom). Handmatig geclassificeerde tracks vallen uit fout-/retryfilters en fallbackwachtrijen.
 - Bestaande `genreIndexBuckets`, `genreIndexJobs/current` en `genreTagMappings` worden niet gemigreerd, gereset of opnieuw geïndexeerd. Stabiele titel/artiest-identiteit hergebruikt genres in volgende jaargangen; manualGenres blijft beschermd tegen automatische overschrijving.
 - Zie `BUILD-NOTES-v21.0.1.md` voor wildcardbeveiliging, Firestore-publicatie en back-upinstructies.
+
+
+## v21.1.0
+- Spel & markt in het beheerdashboard is gegroepeerd in Spelstatus, Seizoensregeling en Wildcard & editie; de bestaande instellingen en marktlogica zijn behouden.
+- Na het opslaan van een nieuwe editie toont de admin een wildcardcontrole met automatische titel/artiest-suggesties en handmatige zoekresultaten in de officiële lijst. Geen fuzzy match wordt zonder goedkeuring definitief.
+- Goedgekeurde wildcards betalen eenmalig uit aan het vrije saldo: 50 pt voor een nummer in de lijst, 100 pt bij maximaal 50 plaatsen verschil, 150 pt bij maximaal 25, 250 pt bij maximaal 10 en 500 pt exact; buiten de lijst 0 pt.
+- De jaarovergang blijft geblokkeerd totdat de wildcardcontrole geladen is en alle inzendingen beoordeeld zijn. Een concepteditie kan na verversen vanuit het editie-archief worden hervat.
+- Nieuwe Firestore-collectie `wildcardResults` bewaart de gecontroleerde uitkomst en voorkomt dubbele uitbetaling. Publiceer `firestore.rules` apart in Firebase voordat je de nieuwe wildcardcontrole gebruikt.
+- Zie `BUILD-NOTES-v21.1.0.md` voor details en validatiebeperkingen.

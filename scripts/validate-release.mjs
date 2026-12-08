@@ -26,12 +26,14 @@ const questionAdminSource = await readText('../src/components/QuestionBankAdmin.
 const appSource = await readText('../src/App.tsx')
 const artworkSource = await readText('../src/lib/albumCovers.ts')
 const wildcardPanel = await readText('../src/components/WildcardPanel.tsx')
+const wildcardReviewAdmin = await readText('../src/components/WildcardReviewAdmin.tsx')
+const wildcardScoringSource = await readText('../src/lib/wildcards.ts')
 const genreIndexSource = await readText('../src/lib/genreIndex.ts')
 const gameLibrarySource = await readText('../src/lib/game.ts')
 const tsModule = await import('typescript')
 const typescript = tsModule.default ?? tsModule
 
-assert.equal(packageJson.version, '21.0.1', 'Projectversie moet 21.0.1 zijn')
+assert.equal(packageJson.version, '21.1.0', 'Projectversie moet 21.1.0 zijn')
 assert.equal(historical.years.length, 27, 'Historische bron moet 27 jaargangen bevatten')
 assert.ok(historical.rows.length >= 4000, 'Historische bron lijkt onvolledig')
 assert.ok(historical.rows.every(row => Array.isArray(row[3]) && row[3].length === historical.years.length), 'Elke historische rij moet voor ieder jaar een rangveld hebben')
@@ -72,6 +74,12 @@ assert.ok(questionAdminSource.includes('...expandedQuestionSeeds') && questionAd
 assert.ok(appSource.includes("activeTab === 'wildcard'") && appSource.includes('saveWildcardSubmissionState'), 'Wildcard-tab of beheerinstelling ontbreekt')
 assert.ok(wildcardPanel.includes('players') && wildcardPanel.includes('wildcards') && wildcardPanel.includes('predictedRank'), 'Wildcard moet per speler één voorspelling met verwachte positie bewaren')
 assert.ok(wildcardPanel.includes('matchesCurrentList') && wildcardPanel.includes('submissionsOpen'), 'Wildcard moet huidige lijst controleren en inzendingen kunnen sluiten')
+assert.ok(appSource.includes('WildcardReviewAdmin') && appSource.includes('wildcardReviewPending!==0'), 'Jaarovergang moet wachten tot de wildcardcontrole geladen en afgerond is')
+assert.ok(wildcardReviewAdmin.includes("collectionGroup(db, 'wildcards')") && wildcardReviewAdmin.includes('Goedkeuren & belonen'), 'Admin moet wildcardinzendingen uit alle spelersaccounts ophalen en handmatig laten goedkeuren')
+assert.ok(wildcardReviewAdmin.includes('wildcardReward') && wildcardScoringSource.includes('distance <= 50') && wildcardScoringSource.includes('distance <= 25') && wildcardScoringSource.includes('distance <= 10'), 'Wildcardbeloningstaffel ontbreekt of wijkt af')
+assert.ok(wildcardReviewAdmin.includes('runTransaction(db') && wildcardReviewAdmin.includes('prior.exists()'), 'Wildcardbeloning moet atomair en maximaal één keer worden uitgekeerd')
+assert.ok(firestoreRules.includes('match /wildcardResults/{resultId}'), 'Firestore-regels voor wildcardresultaten ontbreken')
+assert.ok(appSource.includes('admin-settings-group') && appSource.includes('Seizoensregeling') && appSource.includes('Wildcard & editie'), 'Spel & markt moet in duidelijke beheergroepen zijn verdeeld')
 assert.ok(firestoreRules.includes('match /wildcards/{yearId}') && firestoreRules.includes('wildcardSubmissionsOpen(yearId)') && firestoreRules.includes('documents/settings/wildcard;') && firestoreRules.includes('get(settingsPath).data.targetYear == yearId') && firestoreRules.includes('get(settingsPath).data.open == true') && firestoreRules.includes('allow delete: if false'), 'Wildcard moet privé, aan precies één ingesteld doeljaar gekoppeld en server-side sluitbaar zijn')
 assert.ok(appSource.includes('if (isAdmin)') && appSource.includes('setWildcardSubmissionsOpen(false)'), 'Wildcard moet gesloten blijven totdat beheer het doeljaar initialiseert')
 assert.ok(firestoreRules.includes("'wildcard'"), 'Wildcard-pagina ontbreekt in presence-regels')
@@ -205,7 +213,7 @@ for (const [name, metric] of Object.entries({ baseline: backtest.baseline, recen
 }
 
 
-for (const [label, source, jsx] of [['trend core', trendCore, false], ['trend cron endpoint', trendCron, false], ['trend admin endpoint', trendApi, false], ['seizoensberekening', seasonsSource, false], ['App', appSource, true], ['prognosedashboard', forecastPanel, true], ['vragenbankbeheer', questionAdminSource, true], ['albumhoesindex', artworkSource, false], ['handelslogica', gameLibrarySource, false]]) {
+for (const [label, source, jsx] of [['trend core', trendCore, false], ['trend cron endpoint', trendCron, false], ['trend admin endpoint', trendApi, false], ['seizoensberekening', seasonsSource, false], ['App', appSource, true], ['wildcardinvoer', wildcardPanel, true], ['wildcardcontrole', wildcardReviewAdmin, true], ['wildcardscore', wildcardScoringSource, false], ['prognosedashboard', forecastPanel, true], ['vragenbankbeheer', questionAdminSource, true], ['albumhoesindex', artworkSource, false], ['handelslogica', gameLibrarySource, false]]) {
   const result = typescript.transpileModule(source, { compilerOptions: { target: typescript.ScriptTarget.ES2022, module: typescript.ModuleKind.ESNext, strict: true, ...(jsx ? { jsx: typescript.JsxEmit.ReactJSX } : {}) }, reportDiagnostics: true })
   const errors = (result.diagnostics || []).filter(diagnostic => diagnostic.category === typescript.DiagnosticCategory.Error)
   assert.equal(errors.length, 0, `${label}: TypeScript-syntaxisfout: ${errors.map(e => typescript.flattenDiagnosticMessageText(e.messageText, '\n')).join('; ')}`)
@@ -245,6 +253,20 @@ assert.equal(preservedTrend.sources.apple.stale, true, 'Een lege Apple-respons m
 assert.equal(preservedTrend.rows[0].deezerRank, 1, 'Een werkende Deezer-bron moet wel worden bijgewerkt')
 assert.equal(preservedTrend.rows[0].score, 97, 'De chartscore moet Apple en Deezer elk voor exact 50% meetellen')
 
+
+// Exercise the approved wildcard reward schedule at every boundary.
+const wildcardJavascript = typescript.transpileModule(wildcardScoringSource, {
+  compilerOptions: { target: typescript.ScriptTarget.ES2022, module: typescript.ModuleKind.CommonJS, strict: true }
+}).outputText
+const wildcardExports = {}
+vm.runInNewContext(wildcardJavascript, { exports: wildcardExports }, { timeout: 10000 })
+assert.equal(wildcardExports.wildcardReward(100, 100), 500, 'Exacte wildcardpositie moet 500 pt opleveren')
+assert.equal(wildcardExports.wildcardReward(100, 110), 250, 'Tien plaatsen verschil moet 250 pt opleveren')
+assert.equal(wildcardExports.wildcardReward(100, 125), 150, '25 plaatsen verschil moet 150 pt opleveren')
+assert.equal(wildcardExports.wildcardReward(100, 150), 100, '50 plaatsen verschil moet 100 pt opleveren')
+assert.equal(wildcardExports.wildcardReward(100, 151), 50, 'Meer dan 50 plaatsen verschil moet de basisbeloning opleveren')
+assert.equal(wildcardExports.wildcardReward(100, null), 0, 'Een nummer buiten de lijst moet 0 pt opleveren')
+
 // Exercise the exact client-side season and price helpers against agreed edge cases.
 const seasonJavascript = typescript.transpileModule(seasonsSource, {
   compilerOptions: { target: typescript.ScriptTarget.ES2022, module: typescript.ModuleKind.CommonJS, strict: true }
@@ -283,6 +305,6 @@ for (const [name, metric] of Object.entries({ baseline: backtest.baseline, recen
 console.log('Trendmodel: Apple Music 50% + Deezer 50%; Google Trends uitsluitend context')
 console.log(`Automatische trends: 3× per dag Europe/Vienna · ${coverIds.tracks.length.toLocaleString('nl-NL')} bestaande MusicBrainz-ID’s voor albumhoeszoekactie`)
 console.log('Beveiliging: één positie per transactie, verplichte gekoppelde ledger en geen wijzigingen aan overige posities')
-console.log('Wildcard: één privévoorspelling per speler/jaargang, zonder puntenkosten; Firestore kan inzendingen blokkeren')
+console.log('Wildcard: één privévoorspelling per speler/jaargang; handmatige admincontrole, 50–500 pt beloning en eenmalige saldo-uitbetaling')
 console.log('Genre-index: onbekend wordt bij handmatige classificatie vervangen; bestaande Firestore-index blijft editie-overstijgend behouden')
 console.log('Seizoensprijs: 150% buiten seizoen (instelbaar), toeslag t/m 14 december; verkoop 90% van geverifieerde werkelijk betaalde aankoopprijs')

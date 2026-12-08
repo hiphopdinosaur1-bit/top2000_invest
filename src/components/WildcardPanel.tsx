@@ -141,6 +141,7 @@ export default function WildcardPanel({ db, playerId, activeEdition, tracks, sub
         <div><strong>1 wildcard per speler</strong><small>Je kunt je keuze aanpassen zolang beheer de inzendingen open houdt.</small></div>
         <div><strong>Geen puntenkosten</strong><small>De wildcard is een voorspelling, geen aankoop en geen portfolio-positie.</small></div>
         <div><strong>Verwachte notering</strong><small>Geef ook aan op welke positie je het nummer verwacht.</small></div>
+        <div><strong>Beloning tot 500 pt</strong><small>50 pt voor een nieuwkomer; extra beloning bij een nauwkeurige positie, tot 500 pt exact.</small></div>
       </div>
 
       {existing && (
