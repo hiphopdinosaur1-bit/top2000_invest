@@ -1560,3 +1560,129 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
   html body .player-dock.is-minimized .dock-actions .dock-minimize { display: inline-flex !important; }
   html body .dashboard.has-player-dock { padding-bottom: 0 !important; }
 }
+
+
+/* v21.7.13 — mobiele uitgeklapte speler toont alle bediening; desktopchat schuift vanaf de zijtab uit */
+@media (max-width: 560px) and (orientation: portrait) {
+  html body .player-dock:not(.is-minimized) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto auto auto !important;
+    align-content: start !important;
+    row-gap: 8px !important;
+    max-height: min(78dvh, 680px) !important;
+    overflow-y: auto !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-video {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-content {
+    display: flex !important;
+    grid-column: 1 !important;
+    grid-row: 2 !important;
+    flex-direction: column !important;
+    gap: 7px !important;
+    overflow: visible !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-transport {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 12px !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-transport .transport-btn {
+    display: inline-flex !important;
+    width: 38px !important;
+    height: 38px !important;
+  }
+  html body .player-dock:not(.is-minimized) .player-alternatives,
+  html body .player-dock:not(.is-minimized) .dock-playlist {
+    display: block !important;
+    width: 100% !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-actions {
+    position: relative !important;
+    inset: auto !important;
+    grid-column: 1 !important;
+    grid-row: 3 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: stretch !important;
+    gap: 7px !important;
+    width: 100% !important;
+    max-width: none !important;
+    padding-top: 2px !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-actions .dock-trade {
+    display: inline-flex !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 38px !important;
+    white-space: nowrap !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-actions .dock-playlist-toggle,
+  html body .player-dock:not(.is-minimized) .dock-actions .transport-compact {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+    gap: 3px !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-actions .transport-compact button,
+  html body .player-dock:not(.is-minimized) .dock-actions .dock-playlist-toggle {
+    display: inline-flex !important;
+    width: 34px !important;
+    height: 34px !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+  html body .player-dock:not(.is-minimized) .dock-actions .dock-minimize,
+  html body .player-dock:not(.is-minimized) .dock-actions .dock-close {
+    display: inline-flex !important;
+    flex: 0 0 32px !important;
+    width: 32px !important;
+    min-width: 32px !important;
+    height: 32px !important;
+  }
+}
+
+@media (min-width: 601px) and (hover: hover) {
+  .community-chat-launcher {
+    left: 0;
+    bottom: 24px;
+    width: 48px;
+    min-height: 72px;
+    height: 72px;
+    padding: 8px 4px;
+    gap: 0;
+    justify-content: center;
+    flex-direction: column;
+    border-radius: 0 13px 13px 0;
+    border-left: 0;
+    transition: width .24s ease, transform .24s ease, border-color .2s ease;
+  }
+  .community-chat-launcher:hover,
+  .community-chat-launcher:focus-visible {
+    width: 58px;
+    transform: translateX(0);
+  }
+  .community-chat-launcher > img { width: 38px; height: 36px; }
+  .community-chat-launcher-copy { display: none; }
+  .community-chat-status-dot { position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; }
+  .community-chat-unread-dot { right: 3px; top: 3px; }
+  .community-chat-popup {
+    left: 0;
+    bottom: 24px;
+    transform-origin: left center;
+    animation: community-chat-slide-in .24s cubic-bezier(.2,.8,.2,1) both;
+  }
+}
+@keyframes community-chat-slide-in {
+  from { opacity: 0; transform: translateX(-18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .community-chat-popup { animation: none !important; }
+  .community-chat-launcher { transition: none !important; }
+}

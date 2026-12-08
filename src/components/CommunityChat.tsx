@@ -132,11 +132,11 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
   const important=Boolean(latest?.isImportant)
   const unread=Boolean(latest?.id && latest.id!==lastSeenId && !open)
   return <>
-    <button className={`community-chat-launcher ${important?'has-important':''} ${unread?'has-unread':''}`} onClick={open?()=>setOpen(false):openChat} aria-label={open?'Top 2000 Café sluiten':'Open Top 2000 Café'} aria-expanded={open}>
+    <button className={`community-chat-launcher ${important?'has-important':''} ${unread?'has-unread':''}`} onMouseEnter={()=>{if(window.matchMedia('(min-width: 601px) and (hover: hover)').matches) openChat()}} onClick={open?()=>setOpen(false):openChat} aria-label={open?'Top 2000 Café sluiten':'Open Top 2000 Café'} aria-expanded={open}>
       <img src="/top2000-logo.png" alt=""/><span className="community-chat-launcher-copy"><strong>TOP 2000 CAFÉ</strong><small>Live communitychat</small></span><i className="community-chat-status-dot"/>
       {unread&&<span className="community-chat-unread-dot"/>}
     </button>
-    {open&&<section className="community-chat-popup" role="dialog" aria-label="Top 2000 Café groepschat">
+    {open&&<section className="community-chat-popup" onMouseLeave={()=>{if(window.matchMedia('(min-width: 601px) and (hover: hover)').matches) setOpen(false)}} role="dialog" aria-label="Top 2000 Café groepschat">
       <header className="community-chat-header"><div className="community-chat-header-brand"><img src="/top2000-logo.png" alt=""/><span><strong>Top 2000 Café</strong><small>Gezamenlijke communitychat</small></span></div><button className="icon-button" onClick={()=>setOpen(false)} aria-label="Chat sluiten"><X size={18}/></button></header>
       <div className="community-chat-log">{hasMore&&<button className="community-chat-load-older" onClick={()=>void loadOlderMessages()} disabled={loadingOlder}>{loadingOlder?'Oudere berichten laden…':'Laad oudere berichten'}</button>}{loading?<p className="muted">Berichten laden…</p>:messages.length?messages.map(m=><article key={m.id} className={`community-chat-message ${m.uid===uid?'own':''} ${m.isImportant?'is-important':''}`}>
         {photos[m.uid]?<img className="community-chat-avatar" src={photos[m.uid] as string} alt={`Profielfoto van ${m.displayName}`}/>:<span className="community-chat-avatar community-chat-avatar-fallback">{m.displayName.slice(0,1).toUpperCase()}</span>}
