@@ -16,6 +16,7 @@ export type Holding = {
   basePrice?: number
   purchasePercent?: number
   boughtAt: number
+  purchaseTransactionId?: string
   previousRank?: number | null
   previousPrice?: number | null
   rankHistory?: Record<string, number | null>
@@ -25,8 +26,8 @@ export type Portfolio = {
   holdings: Record<string, Holding>
   createdAt?: unknown
   updatedAt?: unknown
-  lastPurchase?: { rankKey: string; rank: number; price: number; basePrice?: number; purchasePercent?: number; at: number }
-  lastSale?: { rankKey: string; rank: number; price: number; originalPrice?: number; at: number }
+  lastPurchase?: { transactionId?: string; rankKey: string; rank: number; price: number; basePrice?: number; purchasePercent?: number; at: number }
+  lastSale?: { transactionId?: string; purchaseTransactionId?: string; rankKey: string; rank: number; price: number; originalPrice?: number; at: number }
   lastRevaluation?: { editionId: string; at: number; totalBefore: number; totalAfter: number }
 }
 

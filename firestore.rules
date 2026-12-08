@@ -3,6 +3,23 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function wildcardSubmissionsOpen(yearId) {
+      let settingsPath = /databases/$(database)/documents/settings/wildcard;
+      return exists(settingsPath)
+        && get(settingsPath).data.targetYear == yearId
+        && get(settingsPath).data.open == true;
+    }
+    function validWildcard(uid, yearId) {
+      return request.resource.data.keys().hasOnly(['playerId', 'targetYear', 'title', 'artist', 'predictedRank', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['playerId', 'targetYear', 'title', 'artist', 'predictedRank', 'createdAt', 'updatedAt'])
+        && request.resource.data.playerId == uid
+        && request.resource.data.targetYear == yearId
+        && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 120
+        && request.resource.data.artist is string && request.resource.data.artist.size() >= 1 && request.resource.data.artist.size() <= 120
+        && request.resource.data.predictedRank is int && request.resource.data.predictedRank >= 1 && request.resource.data.predictedRank <= 2000
+        && request.resource.data.createdAt is int && request.resource.data.createdAt > 0
+        && request.resource.data.updatedAt is int && request.resource.data.updatedAt >= request.resource.data.createdAt;
+    }
     function isAdmin() {
       return signedIn()
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
@@ -15,10 +32,13 @@ service cloud.firestore {
     function pricingSeason() {
       let settings = gameSettings();
       let override = settings.get('seasonPricingOverride', 'auto');
+      let configuredDay = settings.get('offSeasonThroughDecemberDay', 14);
+      let lastPenaltyDay = configuredDay is int && configuredDay >= 14 && configuredDay <= 31 ? configuredDay : 14;
       return override == 'active' ? 'active'
         : override == 'final-month' ? 'final-month'
         : override == 'off-season' ? 'off-season'
-        : request.time.month() in [12, 1] ? 'active'
+        : request.time.month() == 12 && request.time.day() <= lastPenaltyDay ? 'off-season'
+        : (request.time.month() == 12 && request.time.day() > lastPenaltyDay) || request.time.month() == 1 ? 'active'
         : request.time.month() == 2 ? 'final-month'
         : 'off-season';
     }
@@ -29,7 +49,7 @@ service cloud.firestore {
       return startupPhase == true ? 100
         : season == 'active' ? settings.get('purchasePercentActive', 100)
         : season == 'final-month' ? settings.get('purchasePercentFinalMonth', 100)
-        : settings.get('purchasePercentOffSeason', 100);
+        : settings.get('purchasePercentOffSeason', 150);
     }
     function validPurchasePercent(value) {
       return value is int && value >= 100 && value <= 500;
@@ -52,20 +72,40 @@ service cloud.firestore {
       let holding = newHoldings[rankKey];
       let percent = currentPurchasePercent();
       let expectedPrice = math.floor(((2001 - purchase.rank) * percent + 50) / 100);
+      let ledgerPath = /databases/$(database)/documents/transactions/$(purchase.transactionId);
       return oldHoldings is map && newHoldings is map && purchase is map
-        && purchase.keys().hasOnly(['rankKey', 'rank', 'price', 'basePrice', 'purchasePercent', 'at'])
-        && purchase.keys().hasAll(['rankKey', 'rank', 'price', 'basePrice', 'purchasePercent', 'at']) && purchase.at is int
+        && purchase.keys().hasOnly(['transactionId', 'rankKey', 'rank', 'price', 'basePrice', 'purchasePercent', 'at'])
+        && purchase.keys().hasAll(['transactionId', 'rankKey', 'rank', 'price', 'basePrice', 'purchasePercent', 'at'])
+        && purchase.transactionId is string && purchase.transactionId.size() >= 10 && purchase.transactionId.size() <= 128
+        && purchase.transactionId != resource.data.get('lastPurchase', {}).get('transactionId', '')
+        && purchase.at is int && purchase.at > 0
         && rankKey is string && purchase.rank is int && purchase.rank >= 1 && purchase.rank <= 2000
         && validPurchasePercent(percent) && purchase.purchasePercent is int && purchase.purchasePercent == percent
         && rankKey == string(purchase.rank) && purchase.basePrice is int && purchase.basePrice == (2001 - purchase.rank)
         && purchase.price is int && purchase.price == expectedPrice
+        && existsAfter(ledgerPath)
+        && getAfter(ledgerPath).data.playerId == request.auth.uid
+        && getAfter(ledgerPath).data.type == 'buy'
+        && getAfter(ledgerPath).data.rank == purchase.rank
+        && getAfter(ledgerPath).data.amount == purchase.price
+        && getAfter(ledgerPath).data.at == purchase.at
+        && getAfter(ledgerPath).data.title == holding.title
+        && getAfter(ledgerPath).data.artist == holding.artist
         && oldHoldings.size() < 25 && newHoldings.size() <= 25
         && newHoldings.size() == oldHoldings.size() + 1
-        && newHoldings.keys().hasAll(oldHoldings.keys()) && !oldHoldings.keys().hasAny([rankKey])
+        && newHoldings.diff(oldHoldings).affectedKeys().hasOnly([rankKey]) && newHoldings.diff(oldHoldings).affectedKeys().hasAll([rankKey])
+        && !oldHoldings.keys().hasAny([rankKey])
+        && holding is map
+        && holding.keys().hasOnly(['rank', 'title', 'artist', 'year', 'price', 'originalPurchasePrice', 'purchasePercent', 'basePrice', 'rankHistory', 'boughtAt', 'purchaseTransactionId'])
+        && holding.keys().hasAll(['rank', 'title', 'artist', 'price', 'originalPurchasePrice', 'purchasePercent', 'basePrice', 'boughtAt', 'purchaseTransactionId'])
         && holding.rank == purchase.rank && holding.price == purchase.price
         && holding.basePrice is int && holding.basePrice == purchase.basePrice
         && holding.purchasePercent is int && holding.purchasePercent == percent
         && holding.price is int && holding.originalPurchasePrice is int && holding.originalPurchasePrice == purchase.price
+        && holding.title is string && holding.title.size() > 0 && holding.title.size() <= 180
+        && holding.artist is string && holding.artist.size() > 0 && holding.artist.size() <= 180
+        && holding.boughtAt is int && holding.boughtAt == purchase.at
+        && holding.purchaseTransactionId is string && holding.purchaseTransactionId == purchase.transactionId
         && request.resource.data.cash == resource.data.cash - purchase.price
         && request.resource.data.cash >= 0;
     }
@@ -75,17 +115,45 @@ service cloud.firestore {
       let sale = request.resource.data.lastSale;
       let rankKey = sale.rankKey;
       let oldHolding = oldHoldings[rankKey];
-      let purchasePrice = oldHolding.get('originalPurchasePrice', oldHolding.price);
+      let ledgerPath = /databases/$(database)/documents/transactions/$(sale.transactionId);
+      let purchaseLedgerPath = /databases/$(database)/documents/transactions/$(sale.purchaseTransactionId);
+      let purchaseLedger = get(purchaseLedgerPath).data;
+      let holdingPurchaseIdMatches = ('purchaseTransactionId' in oldHolding)
+        ? oldHolding.purchaseTransactionId == sale.purchaseTransactionId && purchaseLedger.at == oldHolding.boughtAt && oldHolding.originalPurchasePrice == purchaseLedger.amount
+        : oldHolding.originalPurchasePrice is int && purchaseLedger.amount == oldHolding.originalPurchasePrice && purchaseLedger.title == oldHolding.title && purchaseLedger.artist == oldHolding.artist && purchaseLedger.at <= oldHolding.boughtAt;
       return oldHoldings is map && newHoldings is map && sale is map
-        && sale.keys().hasOnly(['rankKey', 'rank', 'price', 'originalPrice', 'at'])
-        && sale.keys().hasAll(['rankKey', 'rank', 'price', 'originalPrice', 'at']) && sale.at is int
+        && sale.keys().hasOnly(['transactionId', 'purchaseTransactionId', 'rankKey', 'rank', 'price', 'originalPrice', 'at'])
+        && sale.keys().hasAll(['transactionId', 'purchaseTransactionId', 'rankKey', 'rank', 'price', 'originalPrice', 'at'])
+        && sale.transactionId is string && sale.transactionId.size() >= 10 && sale.transactionId.size() <= 128
+        && sale.transactionId != resource.data.get('lastSale', {}).get('transactionId', '')
+        && sale.purchaseTransactionId is string && sale.purchaseTransactionId.size() >= 10 && sale.purchaseTransactionId.size() <= 128
+        && sale.at is int && sale.at > 0
         && rankKey is string && sale.rank is int && sale.rank >= 1 && sale.rank <= 2000
-        && sale.price is int && sale.price >= 0 && sale.originalPrice is int && sale.originalPrice == purchasePrice && rankKey == string(sale.rank)
+        && sale.price is int && sale.price >= 0 && sale.originalPrice is int && sale.originalPrice == purchaseLedger.amount && rankKey == string(sale.rank)
+        && exists(purchaseLedgerPath)
+        && purchaseLedger.playerId == request.auth.uid
+        && purchaseLedger.type == 'buy'
+        && purchaseLedger.amount is int && purchaseLedger.amount >= 0
+        && purchaseLedger.at is int && oldHolding.boughtAt is int
+        && purchaseLedger.at <= oldHolding.boughtAt
+        && holdingPurchaseIdMatches
         && oldHoldings.size() == newHoldings.size() + 1
-        && oldHoldings.keys().hasAll(newHoldings.keys()) && oldHoldings.keys().hasAny([rankKey])
+        && oldHoldings.diff(newHoldings).affectedKeys().hasOnly([rankKey]) && oldHoldings.diff(newHoldings).affectedKeys().hasAll([rankKey])
+        && oldHoldings.keys().hasAny([rankKey])
         && !newHoldings.keys().hasAny([rankKey])
-        && oldHolding.rank == sale.rank && purchasePrice == sale.originalPrice
-        && sale.price <= (purchasePrice * 9 / 10) && sale.price + 1 > (purchasePrice * 9 / 10)
+        && oldHolding is map && oldHolding.rank == sale.rank
+        && sale.price == math.floor(purchaseLedger.amount * 0.9)
+        && existsAfter(ledgerPath)
+        && getAfter(ledgerPath).data.playerId == request.auth.uid
+        && getAfter(ledgerPath).data.type == 'sell'
+        && getAfter(ledgerPath).data.rank == sale.rank
+        && getAfter(ledgerPath).data.amount == sale.price
+        && getAfter(ledgerPath).data.originalPrice == purchaseLedger.amount
+        && getAfter(ledgerPath).data.purchaseTransactionId == sale.purchaseTransactionId
+        && getAfter(ledgerPath).data.payoutRate == 0.9
+        && getAfter(ledgerPath).data.at == sale.at
+        && getAfter(ledgerPath).data.title == oldHolding.title
+        && getAfter(ledgerPath).data.artist == oldHolding.artist
         && request.resource.data.cash == resource.data.cash + sale.price;
     }
 
@@ -102,7 +170,7 @@ service cloud.firestore {
         && request.resource.data.trackTitle is string
         && request.resource.data.artist is string
         && request.resource.data.rank is int && request.resource.data.rank >= 0 && request.resource.data.rank <= 2000
-        && request.resource.data.page in ['overview', 'market', 'collection', 'forecast', 'badges', 'players', 'history', 'admin']
+        && request.resource.data.page in ['overview', 'market', 'collection', 'forecast', 'wildcard', 'badges', 'players', 'history', 'admin']
         && request.resource.data.updatedAt is int
         && (!('photoData' in request.resource.data) || request.resource.data.photoData == null || request.resource.data.photoData is string);
       allow delete: if isOwner(uid) || isAdmin();
@@ -136,6 +204,13 @@ service cloud.firestore {
         && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 24
         && (!('photoData' in request.resource.data) || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000)));
       allow delete: if isAdmin();
+      match /wildcards/{yearId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if isOwner(uid) && wildcardSubmissionsOpen(yearId) && validWildcard(uid, yearId);
+        allow update: if isOwner(uid) && wildcardSubmissionsOpen(yearId) && validWildcard(uid, yearId)
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if false;
+      }
     }
     match /editions/{editionId} {
       allow read: if signedIn(); allow write: if isAdmin();
@@ -166,8 +241,12 @@ service cloud.firestore {
       allow update: if isAdmin() || (isOwner(uid) && playerActive() && gameEnabled()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cash', 'holdings', 'updatedAt', 'lastPurchase', 'lastSale'])
         && request.resource.data.diff(resource.data).affectedKeys().hasAll(['cash', 'holdings'])
-        && ((request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastPurchase']) && validPortfolioPurchase())
-          || (request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSale']) && validPortfolioSale())));
+        && ((request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastPurchase'])
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSale'])
+            && validPortfolioPurchase())
+          || (request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSale'])
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastPurchase'])
+            && validPortfolioSale())));
       allow delete: if isAdmin();
     }
     match /portfolioHistory/{uid}/editions/{editionId} {
@@ -177,18 +256,29 @@ service cloud.firestore {
     match /transactions/{transactionId} {
       allow read: if signedIn() && (resource.data.playerId == request.auth.uid || isAdmin());
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['playerId', 'type', 'rank', 'title', 'artist', 'amount', 'originalPrice', 'payoutRate', 'at'])
+        && request.resource.data.keys().hasOnly(['playerId', 'type', 'rank', 'title', 'artist', 'amount', 'originalPrice', 'payoutRate', 'purchaseTransactionId', 'at'])
         && request.resource.data.playerId == request.auth.uid
         && request.resource.data.rank is int && request.resource.data.rank >= 1 && request.resource.data.rank <= 2000
         && request.resource.data.amount is int && request.resource.data.at is int
         && ((request.resource.data.type == 'buy'
+          && request.resource.data.keys().hasAll(['playerId', 'type', 'rank', 'title', 'artist', 'amount', 'at'])
+          && request.resource.data.keys().hasOnly(['playerId', 'type', 'rank', 'title', 'artist', 'amount', 'at'])
+          && !('purchaseTransactionId' in request.resource.data)
+          && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastPurchase.transactionId == transactionId
+          && get(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.get('lastPurchase', {}).get('transactionId', '') != transactionId
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastPurchase.rank == request.resource.data.rank
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastPurchase.price == request.resource.data.amount
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastPurchase.at == request.resource.data.at)
           || (request.resource.data.type == 'sell'
+          && request.resource.data.keys().hasAll(['playerId', 'type', 'rank', 'title', 'artist', 'amount', 'originalPrice', 'payoutRate', 'purchaseTransactionId', 'at'])
+          && request.resource.data.keys().hasOnly(['playerId', 'type', 'rank', 'title', 'artist', 'amount', 'originalPrice', 'payoutRate', 'purchaseTransactionId', 'at'])
+          && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.transactionId == transactionId
+          && get(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.get('lastSale', {}).get('transactionId', '') != transactionId
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.rank == request.resource.data.rank
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.price == request.resource.data.amount
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.originalPrice == request.resource.data.originalPrice
+          && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.purchaseTransactionId == request.resource.data.purchaseTransactionId
+          && request.resource.data.purchaseTransactionId is string
           && request.resource.data.payoutRate == 0.9
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.at == request.resource.data.at));
       allow update, delete: if isAdmin();

@@ -221,6 +221,21 @@ export function normalizeMusicBrainzTags(tags: MusicBrainzTag[], customMappings:
   return [...tally.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'nl')).slice(0, 4).map(([genre]) => genre)
 }
 
+
+/** Keep "onbekend" exclusive: a real genre classification replaces it. */
+export function normalizeManualGenreSelection(values: string[]): string[] {
+  const selected = [...new Set(values.filter(value => CANONICAL_GENRES.includes(value)))].slice(0, 4)
+  const hasSpecificGenre = selected.some(value => normalizeGenreText(value) !== 'onbekend')
+  return hasSpecificGenre ? selected.filter(value => normalizeGenreText(value) !== 'onbekend') : selected.slice(0, 1)
+}
+
+export function toggleManualGenreSelection(current: string[], genre: string, checked: boolean): string[] {
+  if (!CANONICAL_GENRES.includes(genre)) return current
+  if (!checked) return current.filter(value => value !== genre)
+  if (normalizeGenreText(genre) === 'onbekend') return ['onbekend']
+  return normalizeManualGenreSelection([...current.filter(value => normalizeGenreText(value) !== 'onbekend'), genre])
+}
+
 export function cleanManualGenres(value: string): string[] {
   return [...new Set(value.split(/[,;\n]+/).map(x => x.trim()).filter(x => CANONICAL_GENRES.includes(x)))].slice(0, 6)
 }

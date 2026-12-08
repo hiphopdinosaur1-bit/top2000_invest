@@ -1,25 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, Search, TrendingUp, RefreshCw, Radio, Activity } from 'lucide-react'
-import { doc, getDoc, setDoc } from 'firebase/firestore'
+import { ArrowDownRight, ArrowUpRight, Search, TrendingUp, Radio, Activity, ShieldCheck, Music2 } from 'lucide-react'
+import { doc, onSnapshot } from 'firebase/firestore'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Holding, Track } from '../types'
-import { auth, db } from '../lib/firebase'
+import { db } from '../lib/firebase'
 import { forecastTrack, formatTrendDirection, getEditionYear, getForecastBacktest, hasHistoricalMatch, trendColor } from '../lib/forecast'
 
-type TrendSource = { name: string; available: boolean; chartCount: number; matchedTracks: number; error: string | null }
+type TrendSource = { name: string; available: boolean; chartCount: number; matchedTracks: number; error: string | null; stale?: boolean }
 type TrendRow = { rank: number; title: string; artist: string; appleRank: number | null; deezerRank: number | null; googleTrend: boolean; googleTerms: string[]; googleTraffic: string | null; score: number | null; sourceCount: number; previousScore?: number | null; deltaScore?: number | null }
 type TrendSnapshot = { editionId: string; generatedAt: number; model: string; availableSources: number; sources: { apple: TrendSource; deezer: TrendSource; google: TrendSource }; rows: TrendRow[]; previousGeneratedAt?: number | null }
-type Props = { holdings: Holding[]; tracks: Track[]; activeEdition: string; activeEditionId: string; isAdmin: boolean }
+type Props = { holdings: Holding[]; tracks: Track[]; activeEdition: string; activeEditionId: string }
 type ForecastChartPoint = { year: string; actual: number | undefined; allTime: number | undefined; recent: number | undefined }
 const number = (value: number | null) => value === null ? '—' : `#${Math.round(value).toLocaleString('nl-NL')}`
 const editionKey = (id: string, label: string) => (id || label.toLocaleLowerCase('nl-NL').replace(/[^a-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'current').slice(0, 120)
 
-export default function ForecastPanel({ holdings, tracks, activeEdition, activeEditionId, isAdmin }: Props) {
+export default function ForecastPanel({ holdings, tracks, activeEdition, activeEditionId }: Props) {
   const [selectedRank, setSelectedRank] = useState<number>(holdings[0]?.rank ?? tracks[0]?.rank ?? 1)
   const [search, setSearch] = useState('')
   const [trendSnapshot, setTrendSnapshot] = useState<TrendSnapshot | null>(null)
-  const [trendBusy, setTrendBusy] = useState(false)
-  const [trendMessage, setTrendMessage] = useState('')
+  const [section, setSection] = useState<'forecast' | 'momentum' | 'validation'>('forecast')
   const [trendError, setTrendError] = useState('')
   const backtest = useMemo(() => getForecastBacktest(), [])
   const currentEditionKey = editionKey(activeEditionId, activeEdition)
@@ -66,61 +65,15 @@ export default function ForecastPanel({ holdings, tracks, activeEdition, activeE
   ]
 
   useEffect(() => {
-    let cancelled = false
-    async function loadTrendSnapshot() {
-      if (!db || !currentEditionKey) return
-      try {
-        const snapshot = await getDoc(doc(db, 'musicTrendSnapshots', currentEditionKey))
-        if (cancelled) return
-        if (snapshot.exists()) setTrendSnapshot(snapshot.data() as TrendSnapshot)
-        else setTrendSnapshot(null)
-      } catch {
-        if (!cancelled) setTrendError('Trendgegevens konden niet uit de database worden geladen.')
-      }
-    }
-    void loadTrendSnapshot()
-    return () => { cancelled = true }
+    if (!db || !currentEditionKey) return
+    return onSnapshot(doc(db, 'musicTrendSnapshots', currentEditionKey), snapshot => {
+      setTrendSnapshot(snapshot.exists() ? snapshot.data() as TrendSnapshot : null)
+      setTrendError('')
+    }, () => setTrendError('Trendgegevens konden niet live uit de database worden geladen.'))
   }, [currentEditionKey])
 
-  async function refreshMusicTrends() {
-    if (!db || !auth?.currentUser || !isAdmin || trendBusy) return
-    setTrendBusy(true)
-    setTrendError('')
-    setTrendMessage('Apple Music, Deezer en Google Trends worden opgehaald…')
-    try {
-      const previous = await getDoc(doc(db, 'musicTrendSnapshots', currentEditionKey))
-      const previousData = previous.exists() ? previous.data() as TrendSnapshot : null
-      const token = await auth.currentUser.getIdToken()
-      const response = await fetch('/api/music-trends', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'x-user-id': auth.currentUser.uid },
-        body: JSON.stringify({ editionId: currentEditionKey, tracks: tracks.map(track => ({ rank: track.rank, title: track.title, artist: track.artist })) })
-      })
-      const payload = await response.json() as TrendSnapshot & { error?: string }
-      if (!response.ok) throw new Error(payload.error || `Trendservice gaf HTTP ${response.status}.`)
-      // Scores from the older v1 formula included Google Trends; do not compare
-      // those values with the chart-only v2 score.
-      const comparablePrevious = previousData?.model === payload.model ? previousData : null
-      const previousByRank = new Map((comparablePrevious?.rows ?? []).map(row => [row.rank, row]))
-      const rows = payload.rows.map(row => {
-        const old = previousByRank.get(row.rank)
-        return { ...row, previousScore: old?.score ?? null, deltaScore: old?.score !== null && old?.score !== undefined && row.score !== null ? row.score - old.score : null }
-      })
-      const saved: TrendSnapshot = { ...payload, rows, previousGeneratedAt: comparablePrevious?.generatedAt ?? null }
-      await setDoc(doc(db, 'musicTrendSnapshots', currentEditionKey), saved)
-      setTrendSnapshot(saved)
-      const online = Object.values(saved.sources).filter(source => source.available).length
-      setTrendMessage(`${online} van 3 bronnen beschikbaar · ${rows.filter(row => row.appleRank !== null || row.deezerRank !== null).length} nummers in minimaal één muziekchart · ${rows.filter(row => row.googleTrend).length} contextmatches via Google Trends.`)
-    } catch (error) {
-      setTrendError(error instanceof Error ? error.message : 'Onbekende fout bij het ophalen van muziektrends.')
-      setTrendMessage('')
-    } finally {
-      setTrendBusy(false)
-    }
-  }
-
   const trendLabel = (row: TrendRow | null) => {
-    if (trendSnapshot && !isNewTrendModel) return 'Oude scoreformule · ververs voor chartscore'
+    if (trendSnapshot && !isNewTrendModel) return 'Oudere scoreformule · niet vergelijkbaar'
     if (!row || row.score === null) return 'Niet gevonden in de beschikbare muziekcharts'
     if (row.deltaScore !== null && row.deltaScore !== undefined) return row.deltaScore > 4 ? 'Momentum neemt toe' : row.deltaScore < -4 ? 'Momentum neemt af' : 'Vrij stabiel sinds vorige meting'
     if (row.sourceCount > 0) return 'Aanwezig in actuele muziekcharts'
@@ -129,31 +82,37 @@ export default function ForecastPanel({ holdings, tracks, activeEdition, activeE
 
   return <section className="panel forecast-panel">
     <div className="panel-heading">
-      <div><div className="eyebrow"><TrendingUp size={14}/> HISTORISCHE KOERSANALYSE</div><h2>Prognose van je platen.</h2><p className="muted">Vergelijk de ontwikkeling over de volledige geschiedenis met de trend van de laatste vijf jaar.</p></div>
+      <div><div className="eyebrow"><TrendingUp size={14}/> TOP 2000 ANALYSE</div><h2>Prognose van je platen.</h2><p className="muted">Historische verwachtingen, actuele muziektrends en controle van het voorspelmodel.</p></div>
       <span className="track-count">Doeljaar {portfolioForecasts[0]?.forecast.targetYear ?? getEditionYear(activeEdition) + 1}</span>
     </div>
 
     <div className="forecast-disclaimer"><strong>Modelindicatie, geen uitslagvoorspelling.</strong><span>De historische prognose gebruikt Top 2000-noteringen. Een nummer dat een jaar niet voorkomt, wordt als afwezig behandeld en niet als positie 2001. Nieuwe nummers en grote trendbreuken blijven onzeker.</span><small>Historische dekking van deze lijst: {historicalCoverage.toLocaleString('nl-NL')} / {tracks.length.toLocaleString('nl-NL')} nummers exact gekoppeld op titel én artiest.</small></div>
 
-    <section className="forecast-backtest" aria-label="Historische modeltest">
+    <div className="forecast-section-tabs" role="tablist" aria-label="Onderdelen prognose">
+      <button type="button" role="tab" aria-selected={section === 'forecast'} className={section === 'forecast' ? 'active' : ''} onClick={() => setSection('forecast')}><TrendingUp size={14}/> Prognose</button>
+      <button type="button" role="tab" aria-selected={section === 'momentum'} className={section === 'momentum' ? 'active' : ''} onClick={() => setSection('momentum')}><Music2 size={14}/> Muziekmomentum</button>
+      <button type="button" role="tab" aria-selected={section === 'validation'} className={section === 'validation' ? 'active' : ''} onClick={() => setSection('validation')}><ShieldCheck size={14}/> Modelcontrole</button>
+    </div>
+
+    {section === 'validation' && <section className="forecast-backtest" aria-label="Historische modeltest">
       <div className="forecast-backtest-heading"><div><div className="eyebrow">MODELCONTROLE · WALK-FORWARD BACKTEST</div><strong>Hoe nauwkeurig waren deze methodes achteraf?</strong><small>Testjaren {backtest.startYear}–{backtest.endYear}. Per testjaar is uitsluitend informatie uit eerdere jaren gebruikt.</small></div><span className="track-count">{backtest.targetPresentTrackYears.toLocaleString('nl-NL')} testgevallen</span></div>
       <div className="forecast-backtest-grid">{backtestCards.map(card => <article className="forecast-backtest-card" key={card.key}><strong>{card.label}</strong><small>{card.description}</small><div className="forecast-backtest-values"><span><b>{card.metric.meanAbsoluteError === null ? '—' : card.metric.meanAbsoluteError.toLocaleString('nl-NL')}</b><em>gem. afwijking</em></span><span><b>{card.metric.medianAbsoluteError === null ? '—' : card.metric.medianAbsoluteError.toLocaleString('nl-NL')}</b><em>mediane fout</em></span><span><b>{card.metric.within250 === null ? '—' : `${card.metric.within250}%`}</b><em>binnen 250 plaatsen</em></span></div><small>{card.metric.samples.toLocaleString('nl-NL')} voorspellingen · dekking {card.metric.coveragePercent}%</small></article>)}</div>
       <small className="chart-disclaimer">De fout is het absolute verschil in rangplaatsen; lager is beter. Alleen nummers die daadwerkelijk in het doeljaar voorkwamen tellen mee. De test voorspelt nog niet of een nummer volledig uit de Top 2000 verdwijnt of nieuw binnenkomt.</small>
-    </section>
+    </section>}
 
-    <div className="forecast-trends-panel">
-      <div className="forecast-trends-heading"><div><div className="eyebrow"><Activity size={13}/> ACTUELE MUZIEKTRENDS</div><strong>Wat gebeurt er buiten de Top 2000?</strong><small>Een aparte trendlaag naast de historische prognose. Chartscore: Apple Music NL 50% en Deezer Global 50%. Google Trends is alleen context en telt niet mee in de score. Geen voorspelde Top 2000-positie.</small></div>
-        {isAdmin && <button className="buy-button" type="button" onClick={() => void refreshMusicTrends()} disabled={trendBusy || tracks.length === 0}><RefreshCw size={14} className={trendBusy ? 'spin' : ''}/>{trendBusy ? 'Bijwerken…' : 'Trends bijwerken'}</button>}
-      </div>
+    {section === 'momentum' && <div className="forecast-trends-panel">
+      <div className="forecast-trends-heading"><div><div className="eyebrow"><Activity size={13}/> ACTUELE MUZIEKTRENDS</div><strong>Wat gebeurt er buiten de Top 2000?</strong><small>Automatisch bijgewerkt om 06:15, 13:15 en 20:15 (Europe/Vienna). Chartscore: Apple Music NL 50% en Deezer Global 50%. Google Trends is alleen context.</small></div></div>
       {trendSnapshot ? <>
-        {!isNewTrendModel && <div className="forecast-trend-legacy">Deze opgeslagen meting gebruikt de oude formule waarin Google Trends meetelde. Ververs de trends om een nieuwe, alleen op muziekcharts gebaseerde score te maken.</div>}
-        <div className="forecast-trend-sources">{Object.entries(trendSnapshot.sources).map(([key, source]) => <div className={`forecast-trend-source ${source.available ? 'available' : 'unavailable'}`} key={key}><span className="source-status-dot"/><div><strong>{source.name}</strong><small>{source.available ? `${source.matchedTracks} matches · ${source.chartCount} zoekresultaten` : source.error || 'Niet beschikbaar'}</small></div></div>)}</div>
-        <div className="forecast-trends-meta"><span><Radio size={12}/> {trendMatchedCount} / {tracks.length} nummers in Apple Music of Deezer</span><span>Google Trends-contextmatches: {googleContextCount}</span><span>Laatst bijgewerkt: {new Date(trendSnapshot.generatedAt).toLocaleString('nl-NL')}</span>{trendSnapshot.previousGeneratedAt ? <span>Vorige vergelijkbare meting: {new Date(trendSnapshot.previousGeneratedAt).toLocaleString('nl-NL')}</span> : <span>{isNewTrendModel ? 'Eerste meting met deze formule' : 'Ververs om de nieuwe formule te starten'}</span>}</div>
-      </> : <div className="forecast-trends-empty">{isAdmin ? 'Er zijn nog geen externe trendgegevens opgeslagen. Gebruik “Trends bijwerken” om de eerste meting te maken.' : 'De beheerder heeft nog geen externe trendmeting uitgevoerd.'}</div>}
-      {trendMessage && <div className="forecast-trend-message">{trendMessage}</div>}{trendError && <div className="forecast-trend-error">{trendError}</div>}
+        {!isNewTrendModel && <div className="forecast-trend-legacy">Deze meting gebruikt de oudere scoreformule. De volgende automatische meting start de nieuwe chartscore.</div>}
+        <div className="forecast-trend-sources">{Object.entries(trendSnapshot.sources).map(([key, source]) => <div className={`forecast-trend-source ${source.available ? 'available' : 'unavailable'}`} key={key}><span className="source-status-dot"/><div><strong>{source.name}</strong><small>{source.stale ? `Vorige meting gebruikt · ${source.error || 'bron tijdelijk niet bereikbaar'}` : source.available ? `${source.matchedTracks} matches · ${source.chartCount} resultaten` : source.error || 'Niet beschikbaar'}</small></div></div>)}</div>
+        <div className="forecast-trends-meta"><span><Radio size={12}/> {trendMatchedCount} / {tracks.length} nummers in Apple Music of Deezer</span><span>Google Trends-contextmatches: {googleContextCount}</span><span>Laatst bijgewerkt: {new Date(trendSnapshot.generatedAt).toLocaleString('nl-NL')}</span>{trendSnapshot.previousGeneratedAt ? <span>Vorige vergelijkbare meting: {new Date(trendSnapshot.previousGeneratedAt).toLocaleString('nl-NL')}</span> : <span>{isNewTrendModel ? 'Eerste meting met deze formule' : 'Nieuwe formule wordt bij automatische meting toegepast'}</span>}</div>
+      </> : <div className="forecast-trends-empty">Er is nog geen automatische trendmeting opgeslagen. De eerste geplande meting vult dit overzicht.</div>}
+      {trendError && <div className="forecast-trend-error">{trendError}</div>}
+      {selectedTrack && <div className="forecast-momentum-selected"><div><span className="eyebrow">GESELECTEERD NUMMER</span><strong>#{selectedTrack.rank} · {selectedTrack.title}</strong><small>{selectedTrack.artist}</small></div><div className="forecast-momentum-score"><small>Chartscore</small><strong>{!isNewTrendModel || selectedTrend?.score == null ? '—' : `${selectedTrend.score}/100`}</strong><span>{trendLabel(selectedTrend)}</span></div><div className="forecast-momentum-breakdown"><span>{selectedTrend?.appleRank ? `Apple Music #${selectedTrend.appleRank}` : 'Apple Music: geen match'}</span><span>{selectedTrend?.deezerRank ? `Deezer #${selectedTrend.deezerRank}` : 'Deezer: geen match'}</span><span>{selectedTrend?.googleTrend ? `Google Trends: ${selectedTrend.googleTraffic || 'actueel'}` : 'Google Trends: geen contextmatch'}</span></div></div>}
       <small className="chart-disclaimer">Bronnen: Apple Music Top Songs Nederland, Deezer Global Top Tracks en Google Trends in vijf landen. Google Trends Trending Now bevat pieken in nieuws- en zoekopdrachten, geen doorlopende populariteitsmeting per track; daarom telt het alleen als context. Niet gevonden betekent uitsluitend dat een nummer niet in deze beperkte actuele lijsten stond.</small>
-    </div>
+    </div>}
 
+    {section === 'forecast' && <>
     <div className="forecast-portfolio-summary">
       <article className="forecast-summary-card"><small>Gemiddelde langetermijnprognose</small><strong>{number(averageAll)}</strong><span>{allTimeAvailable.length} van {holdings.length} posities met minimaal twee historische noteringen</span></article>
       <article className="forecast-summary-card"><small>Gemiddelde recente prognose</small><strong>{number(averageRecent)}</strong><span>Gebaseerd op de laatste vijf kalenderjaren</span></article>
@@ -172,7 +131,7 @@ export default function ForecastPanel({ holdings, tracks, activeEdition, activeE
         <article className="forecast-detail-card"><div className="eyebrow">VOLLEDIGE GESCHIEDENIS</div><strong>{number(selectedForecast.allTime.rank)}</strong><span>{formatTrendDirection(selectedForecast.allTime.direction)}</span><small>{selectedForecast.allTime.observations} noteringen · betrouwbaarheid: {selectedForecast.allTime.confidence}</small>{selectedForecast.allTime.lower !== null && <small>Indicatieve bandbreedte: {number(selectedForecast.allTime.lower)} – {number(selectedForecast.allTime.upper)}</small>}</article>
         <article className="forecast-detail-card"><div className="eyebrow">RECENTE TREND · 5 JAAR</div><strong>{number(selectedForecast.recent.rank)}</strong><span>{formatTrendDirection(selectedForecast.recent.direction)}</span><small>{selectedForecast.recent.observations} noteringen · betrouwbaarheid: {selectedForecast.recent.confidence}</small>{selectedForecast.recent.lower !== null && <small>Indicatieve bandbreedte: {number(selectedForecast.recent.lower)} – {number(selectedForecast.recent.upper)}</small>}</article>
         <article className="forecast-detail-card"><div className="eyebrow">HISTORISCHE PIEK</div><strong>{number(selectedForecast.peakRank)}</strong><span>Beste notering ooit in de brondata</span><small>Actuele positie: {number(selectedForecast.currentRank)} · doeljaar {selectedForecast.targetYear}</small><small>{selectedForecast.matchedHistoricalData ? 'Exact teruggevonden in de database 1999–2025' : 'Geen exacte combinatie gevonden; gebruikt de ranghistorie van de actieve editie'}</small><small>Recent aanwezig: {Math.round(selectedForecast.recentPresence * 100)}% van de laatste vijf jaren</small></article>
-        <article className="forecast-detail-card forecast-live-trend-card"><div className="eyebrow">CHARTMOMENTUM · APPLE + DEEZER</div><strong>{!isNewTrendModel || selectedTrend?.score === null || selectedTrend?.score === undefined ? '—' : `${selectedTrend.score}/100`}</strong><span>{trendLabel(selectedTrend)}</span><small>{selectedTrend?.appleRank ? `Apple Music NL #${selectedTrend.appleRank}` : 'Apple Music: niet in Top 100'} · {selectedTrend?.deezerRank ? `Deezer #${selectedTrend.deezerRank}` : 'Deezer: niet in Top 100'}</small><small>{selectedTrend?.googleTrend ? `Google Trends-context: ${selectedTrend.googleTraffic || 'actueel trending'}` : 'Google Trends-context: geen actuele match'}</small>{selectedTrend?.deltaScore !== null && selectedTrend?.deltaScore !== undefined && <small>Verschil met vorige meting: {selectedTrend.deltaScore > 0 ? '+' : ''}{selectedTrend.deltaScore} punten</small>}</article>
+
       </div>
       <div className="forecast-chart-panel">
         <div><strong>{selectedTrack.title}</strong><small>{selectedTrack.artist} · lagere notering = beter</small></div>
@@ -190,5 +149,6 @@ export default function ForecastPanel({ holdings, tracks, activeEdition, activeE
         return <tr key={holding.rank} className={selectedRank===holding.rank?'selected':''} onClick={()=>setSelectedRank(holding.rank)}><td><strong>{holding.title}</strong><small>{holding.artist}</small></td><td>{number(holding.rank)}</td><td>{number(forecast.allTime.rank)}</td><td>{number(forecast.recent.rank)}</td><td><span className={`forecast-trend ${tone}`}>{direction==='stijgend'?<ArrowUpRight size={13}/>:direction==='dalend'?<ArrowDownRight size={13}/>:null}{formatTrendDirection(direction)}</span></td><td>{!isNewTrendModel || trend?.score === null || trend?.score === undefined ? '—' : <span className={`forecast-trend ${trend.deltaScore !== null && trend.deltaScore !== undefined && trend.deltaScore > 4 ? 'positive' : trend.deltaScore !== null && trend.deltaScore !== undefined && trend.deltaScore < -4 ? 'negative' : 'neutral'}`}>{trend.score}/100</span>}</td></tr>
       })}</tbody></table></div> : <div className="chart-empty">Je portfolio is nog leeg. Je kunt bovenaan wel nummers uit de actieve lijst onderzoeken.</div>}
     </div>
+    </>}
   </section>
 }

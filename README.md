@@ -1,6 +1,6 @@
 # Top 2000 Beleggingsspel
 
-Actuele release: **v20.2.1**. Zie `BUILD-NOTES-v20.2.1.md` voor de buildfix, `BUILD-NOTES-v20.2.0.md` voor de vragenbankuitbreiding en `BUILD-NOTES-v20.0.0.md` voor de prognosevalidatie en trendbeperkingen.
+Actuele release: **v21.0.1**. Zie `BUILD-NOTES-v21.0.0.md` voor de prognose-indeling, automatische trends, albumhoesindex, transactiebescherming, seizoensplanning en verplichte configuratiestappen.
 
 Voor een snelle projectcontrole na installatie van de dependencies: `npm run validate:release`.
 
@@ -23,6 +23,19 @@ Chosic heeft geen bevestigde openbare API voor geautomatiseerde genre-opvraging.
 Een React + TypeScript + Vite-app voor het jaarlijkse Top 2000 beleggingsspel. De app wordt gehost op Vercel, de broncode staat op GitHub en Firebase verzorgt e-mail-link-authenticatie en Firestore.
 
 
+
+
+## v21.0.0 – prognose, automatische trends en transactiebescherming
+
+- Prognosedashboard opgesplitst in drie overzichtelijke onderdelen: Prognose, Muziekmomentum en Modelcontrole. Andere dashboards blijven ongewijzigd.
+- Trendupdates worden drie keer per dag vanuit GitHub Actions ingepland in `Europe/Vienna`; de uitkomst wordt gedeeld via Firestore. Er is geen openbare handmatige updateknop. De geplande workflow gebruikt het inbegrepen GitHub Actions-tegoed; stel een harde Actions-uitgavenlimiet in om betaalde overschrijding te blokkeren.
+- Bronuitval of een lege respons laat de laatst bekende brondata intact.
+- Juiste antwoorden en uitleg in de admin-vragenbank zijn standaard verborgen achter een knop.
+- Firestore weigert aankopen/verkopen die meer dan één positie wijzigen of geen gekoppeld transactierecord in dezelfde transactie bevatten. Verkoop blijft 90% van het werkelijk betaalde bedrag.
+- De buiten-seizoentoeslag loopt standaard t/m 14 december; deze einddag kan de beheerder verlengen. De code-default voor maart–november is 150%; een bestaande Firestore-instelling wordt niet stilzwijgend overschreven.
+- Een aparte albumhoesindex en hervatbare verzamelactie zijn toegevoegd. De bestaande genre-index wordt niet aangepast. De collector is nog niet uitgevoerd; zie de v21-buildnotities.
+
+**Belangrijk na deploy:** publiceer `firestore.rules` opnieuw. Voor automatische trends zijn de Vercel- en GitHub-secrets uit `BUILD-NOTES-v21.0.0.md` nodig.
 
 ## v20.2.1 – Buildfix vragenbank
 - Verwijderd: ongebruikte `NPO_HISTORY`-constante die Vercel-buildfout TS6133 veroorzaakte.
@@ -244,3 +257,13 @@ De e-maillinkmethode blijft beschikbaar als tijdelijke terugvaloptie. Schakel de
 Voor een volgende jaarlijkse Top 2000-upload kies je de nieuwe editie in het Genre-index-scherm. Bekende nummers worden hergebruikt; alleen nog niet geïndexeerde unieke combinaties van titel en artiest worden opnieuw opgezocht.
 
 **Extra configuratie is niet nodig:** de MusicBrainz- en TheAudioDB-functies worden server-side via Vercel API-routes uitgevoerd. De TheAudioDB-integratie gebruikt de publieke testkey `123`; er is geen nieuwe Vercel environment variable nodig.
+
+
+## v21.0.1 – aanvullende functies
+
+- Wildcardvoorspelling voor een nieuwe plaat in de volgende editie; 1 per speler en doeljaar, zonder puntenkosten.
+- Beheer kan wildcardinzendingen sluiten; Firestore-regels blokkeren wijzigingen daarna ook server-side.
+- Handmatige genrecorrectie vervangt `onbekend` automatisch en wordt bij volgende jaargangen hergebruikt.
+- De live genre-index in Firestore wordt niet gereset of opnieuw geïndexeerd. Maak na afloop van de huidige indexering een nieuwe export via Beheer → Database-export.
+
+Zie `BUILD-NOTES-v21.0.1.md` voor alle wijzigingen, publicatiestappen en teststatus.

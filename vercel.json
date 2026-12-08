@@ -1,3 +1,6 @@
 {
+  "functions": {
+    "api/music-trends-cron.ts": { "maxDuration": 60 }
+  },
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }

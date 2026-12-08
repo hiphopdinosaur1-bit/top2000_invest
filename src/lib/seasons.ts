@@ -18,7 +18,7 @@ export type PurchasePercentages = {
 export const DEFAULT_PURCHASE_PERCENTAGES: PurchasePercentages = {
   active: 100,
   finalMonth: 100,
-  offSeason: 100,
+  offSeason: 150,
 }
 
 export function normalizePurchasePercent(value: unknown, fallback = 100): number {
@@ -31,19 +31,29 @@ export function normalizePurchasePercent(value: unknown, fallback = 100): number
  * which purchase multiplier applies after the administrator ends the startup phase.
  * UTC months intentionally match request.time.month() in Firestore Rules.
  */
-export function getSeasonStatus(date: Date = new Date(), override: SeasonPricingOverride = 'auto'): SeasonStatus {
+export function getSeasonStatus(
+  date: Date = new Date(),
+  override: SeasonPricingOverride = 'auto',
+  offSeasonThroughDecemberDay = 14,
+): SeasonStatus {
+  // UTC is intentional: this matches request.time.month()/day() in Firestore Rules.
   const month = date.getUTCMonth() + 1
+  const day = date.getUTCDate()
+  const lastPenaltyDay = Math.max(14, Math.min(31, Math.floor(offSeasonThroughDecemberDay) || 14))
   const phase: SeasonPhase = override !== 'auto'
     ? override
-    : (month === 12 || month === 1) ? 'active' : month === 2 ? 'final-month' : 'off-season'
+    : month === 12 ? (day <= lastPenaltyDay ? 'off-season' : 'active')
+    : month === 1 ? 'active'
+    : month === 2 ? 'final-month'
+    : 'off-season'
 
   if (phase === 'active') {
-    return { phase, label: 'Actief seizoen', description: 'December en januari: actief seizoen. De markt blijft open.', month, override }
+    return { phase, label: 'Actief seizoen', description: month === 12 ? `Actief seizoen vanaf ${lastPenaltyDay + 1} december en gedurende januari. De markt blijft open.` : 'December en januari: actief seizoen. De markt blijft open.', month, override }
   }
   if (phase === 'final-month') {
     return { phase, label: 'Laatste handelsmaand', description: 'Februari: laatste handelsmaand. De markt blijft open.', month, override }
   }
-  return { phase, label: 'Buiten seizoen', description: 'Maart tot en met november: buiten het seizoen. De markt blijft open.', month, override }
+  return { phase, label: 'Buiten seizoen', description: month === 12 ? `Buiten seizoen tot en met ${lastPenaltyDay} december. De markt blijft open.` : 'Maart tot en met november: buiten het seizoen. De markt blijft open.', month, override }
 }
 
 export function getPurchasePercent(

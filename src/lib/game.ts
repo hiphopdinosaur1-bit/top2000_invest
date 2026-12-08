@@ -1,4 +1,4 @@
-import { collection, doc, query, where, getDocs, runTransaction, serverTimestamp } from 'firebase/firestore'
+import { collection, doc, query, where, getDoc, getDocs, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { db } from './firebase'
 import type { Track, Portfolio, Holding } from '../types'
 import {
@@ -33,7 +33,7 @@ function readPurchasePercentages(data: Record<string, unknown>): PurchasePercent
   return {
     active: normalizePurchasePercent(data.purchasePercentActive),
     finalMonth: normalizePurchasePercent(data.purchasePercentFinalMonth),
-    offSeason: normalizePurchasePercent(data.purchasePercentOffSeason),
+    offSeason: normalizePurchasePercent(data.purchasePercentOffSeason, 150),
   }
 }
 
@@ -48,7 +48,10 @@ async function getTradeSettings(transaction: import('firebase/firestore').Transa
     || data.seasonPricingOverride === 'off-season'
     ? data.seasonPricingOverride
     : 'auto'
-  const season = getSeasonStatus(new Date(), override)
+  const offSeasonThroughDecemberDay = Number.isInteger(data.offSeasonThroughDecemberDay)
+    ? Math.max(14, Math.min(31, Number(data.offSeasonThroughDecemberDay)))
+    : 14
+  const season = getSeasonStatus(new Date(), override, offSeasonThroughDecemberDay)
   const startupPhaseEnabled = data.startupPhaseEnabled !== false
   const purchasePercent = getPurchasePercent(startupPhaseEnabled, season.phase, readPurchasePercentages(data))
   return { purchasePercent }
@@ -87,54 +90,128 @@ export async function buyTrack(uid: string, track: Track) {
         purchasePercent,
         basePrice: track.price,
         rankHistory: track.rankHistory ?? {},
-        boughtAt: Date.now(),
+        boughtAt: at,
+        purchaseTransactionId: transactionRef.id,
       },
-      lastPurchase: { rankKey: key, rank: track.rank, price: purchasePrice, basePrice: track.price, purchasePercent, at },
+      lastPurchase: { transactionId: transactionRef.id, rankKey: key, rank: track.rank, price: purchasePrice, basePrice: track.price, purchasePercent, at },
       updatedAt: serverTimestamp(),
     })
   })
 }
 
-export async function sellTrack(uid: string, holding: Holding) {
+export async function sellTrack(uid: string, holding: Holding): Promise<number> {
   const firestore = db
   if (!firestore) throw new Error('Firebase is niet beschikbaar.')
   const ref = doc(firestore, 'portfolios', uid)
   const transactionRef = doc(collection(firestore, 'transactions'))
   const key = String(holding.rank)
 
-  // Legacy holdings do not always contain originalPurchasePrice. Fetch the player's
-  // immutable transaction ledger with getDocs (transaction.get only accepts document refs).
-  const legacyHistory = holding.originalPurchasePrice == null
-    ? await getDocs(query(collection(firestore, 'transactions'), where('playerId', '==', uid)))
-    : null
+  // Resolve the original immutable buy transaction. New holdings carry its ID;
+  // legacy holdings are matched by exact identity, paid amount and purchase time.
+  const portfolioSnapshot = await getDoc(ref)
+  if (!portfolioSnapshot.exists()) throw new Error('Je portfolio kon niet worden gevonden.')
+  const portfolio = portfolioSnapshot.data() as Portfolio
+  const current = portfolio.holdings?.[key]
+  if (!current) throw new Error('Dit nummer staat niet meer in je portfolio.')
+
+  let purchaseTransactionId = current.purchaseTransactionId
+  let purchaseRecord: Record<string, unknown> | undefined
+  if (purchaseTransactionId) {
+    const purchaseSnapshot = await getDoc(doc(firestore, 'transactions', purchaseTransactionId))
+    if (purchaseSnapshot.exists()) purchaseRecord = purchaseSnapshot.data() as Record<string, unknown>
+  } else {
+    const boughtAt = Number(current.boughtAt)
+    const recordedPaidAmount = Number(current.originalPurchasePrice)
+    if (!Number.isInteger(boughtAt) || boughtAt <= 0 || !Number.isInteger(recordedPaidAmount) || recordedPaidAmount < 0) {
+      throw new Error('Deze oudere positie mist een betrouwbare oorspronkelijke aankoopdatum of aankoopprijs. Verkoop is geblokkeerd om een onjuist puntenbedrag te voorkomen. Laat de beheerder deze positie controleren.')
+    }
+    const history = await getDocs(query(collection(firestore, 'transactions'), where('playerId', '==', uid)))
+    const candidates = history.docs
+      .filter((d) => {
+        const record = d.data()
+        return record.type === 'buy'
+          && record.title === current.title
+          && record.artist === current.artist
+          && Number.isInteger(record.at)
+          && Number(record.at) <= boughtAt
+          && Number(record.amount) === recordedPaidAmount
+      })
+      .sort((a, b) => Number(b.data().at) - Number(a.data().at))
+    if (!candidates.length) {
+      throw new Error('De oorspronkelijke aankoop kon niet in de transacties worden teruggevonden. Verkoop is geblokkeerd om een onjuist puntenbedrag te voorkomen. Laat de beheerder deze positie controleren.')
+    }
+    // If multiple legacy buys have the same timestamp and exact paid amount,
+    // they produce the same 90% payout; the latest matching record is safe.
+    purchaseTransactionId = candidates[0].id
+    purchaseRecord = candidates[0].data() as Record<string, unknown>
+  }
+
+  if (!purchaseTransactionId || !purchaseRecord
+    || purchaseRecord.playerId !== uid
+    || purchaseRecord.type !== 'buy'
+    || (!current.purchaseTransactionId && (purchaseRecord.title !== current.title || purchaseRecord.artist !== current.artist))
+    || !Number.isInteger(purchaseRecord.amount)
+    || Number(purchaseRecord.amount) < 0
+    || !Number.isInteger(current.originalPurchasePrice)
+    || Number(purchaseRecord.amount) !== Number(current.originalPurchasePrice)
+    || !Number.isInteger(current.boughtAt)
+    || Number(current.boughtAt) <= 0
+    || !Number.isInteger(purchaseRecord.at)
+    || Number(purchaseRecord.at) > Number(current.boughtAt)
+    || (current.purchaseTransactionId && Number(purchaseRecord.at) !== Number(current.boughtAt))) {
+    throw new Error('De oorspronkelijke aankoop kon niet worden geverifieerd. Verkoop is geblokkeerd om misbruik van punten te voorkomen.')
+  }
+
+  const originalPrice = Number(purchaseRecord.amount)
+  const salePrice = Math.floor(originalPrice * 0.9)
+  const purchaseId = purchaseTransactionId
 
   await runTransaction(firestore, async (transaction) => {
     await getTradeSettings(transaction)
     const snapshot = await transaction.get(ref)
     if (!snapshot.exists()) throw new Error('Je portfolio kon niet worden gevonden.')
-    const portfolio = snapshot.data() as Portfolio
-    const current = portfolio.holdings?.[key]
-    if (!current) throw new Error('Dit nummer staat niet meer in je portfolio.')
-    let originalPrice = current.originalPurchasePrice
-    if (originalPrice == null) {
-      // Legacy holdings may predate originalPurchasePrice; recover it from the buy ledger.
-      const boughtAt = Number(current.boughtAt || Number.MAX_SAFE_INTEGER)
-      const matchingBuys = (legacyHistory?.docs ?? [])
-        .map((d) => d.data())
-        .filter((t) => t.type === 'buy' && t.title === current.title && t.artist === current.artist && Number(t.at) <= boughtAt)
-        .sort((a, b) => Number(b.at) - Number(a.at))
-      originalPrice = Number(matchingBuys[0]?.amount ?? current.price)
+    const latestPortfolio = snapshot.data() as Portfolio
+    const latest = latestPortfolio.holdings?.[key]
+    if (!latest) throw new Error('Dit nummer staat niet meer in je portfolio.')
+    if (!Number.isInteger(latest.boughtAt)
+      || Number(latest.boughtAt) < Number(purchaseRecord?.at)
+      || Number(latest.originalPurchasePrice) !== originalPrice
+      || latest.title !== current.title
+      || latest.artist !== current.artist
+      || (latest.purchaseTransactionId && latest.purchaseTransactionId !== purchaseId)
+      || (latest.purchaseTransactionId && Number(latest.boughtAt) !== Number(purchaseRecord?.at))) {
+      throw new Error('De positie is ondertussen gewijzigd. Vernieuw de pagina en probeer opnieuw.')
     }
-    const salePrice = Math.floor(originalPrice * 0.9)
+
     const at = Date.now()
-    transaction.set(transactionRef, { playerId: uid, type: 'sell', rank: current.rank, title: current.title, artist: current.artist, amount: salePrice, originalPrice, payoutRate: 0.9, at })
-    const nextHoldings = { ...(portfolio.holdings ?? {}) }
+    transaction.set(transactionRef, {
+      playerId: uid,
+      type: 'sell',
+      rank: latest.rank,
+      title: latest.title,
+      artist: latest.artist,
+      amount: salePrice,
+      originalPrice,
+      payoutRate: 0.9,
+      purchaseTransactionId: purchaseId,
+      at,
+    })
+    const nextHoldings = { ...(latestPortfolio.holdings ?? {}) }
     delete nextHoldings[key]
     transaction.update(ref, {
-      cash: portfolio.cash + salePrice,
+      cash: latestPortfolio.cash + salePrice,
       holdings: nextHoldings,
-      lastSale: { rankKey: key, rank: current.rank, price: salePrice, originalPrice, at },
+      lastSale: {
+        transactionId: transactionRef.id,
+        purchaseTransactionId: purchaseId,
+        rankKey: key,
+        rank: latest.rank,
+        price: salePrice,
+        originalPrice,
+        at,
+      },
       updatedAt: serverTimestamp(),
     })
   })
+  return salePrice
 }
