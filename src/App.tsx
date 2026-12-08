@@ -5,7 +5,7 @@ import { ArrowUpRight, Camera, Check, Disc3, ListPlus, FileSpreadsheet, Download
 import * as XLSX from 'xlsx'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { auth, db, firebaseConfigured, keepSessionOnDevice } from './lib/firebase'
-import { addPasswordToCurrentAccount, completeLogin, ensurePlayerProfile, isEmailLink, loginWithPassword, logout, registerWithPassword, resetPassword, savePlayerName, sendLoginLink } from './lib/auth'
+import { addPasswordToCurrentAccount, completeLogin, ensurePlayerProfile, isEmailLink, loginWithPassword, logout, registerWithPassword, resetPassword, savePlayerName } from './lib/auth'
 import { buyTrack, sellTrack, ensurePortfolio, STARTING_CAPITAL, MAX_PORTFOLIO_SIZE } from './lib/game'
 import { calculatePurchasePrice, DEFAULT_PURCHASE_PERCENTAGES, getPurchasePercent, getSeasonStatus, isFeeFreeTradingPeriod, normalizePurchasePercent, type PurchasePercentages, type SeasonPricingOverride } from './lib/seasons'
 const ForecastPanel = lazy(() => import('./components/ForecastPanel'))
@@ -46,7 +46,7 @@ export default function App() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [loginMode, setLoginMode] = useState<'login' | 'register' | 'link'>('login')
+  const [loginMode, setLoginMode] = useState<'login' | 'register'>('login')
   const [showPasswordSetup, setShowPasswordSetup] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1151,13 +1151,6 @@ export default function App() {
     finally { setBusy(false) }
   }
 
-  async function handleSendLink(e: FormEvent) {
-    e.preventDefault(); setError(''); setNotice(''); setBusy(true)
-    try { await sendLoginLink(email); setNotice(`Inloglink verzonden naar ${email.trim()}. Open de link in deze browser of voer daar hetzelfde e-mailadres in.`) }
-    catch (e) { setError(errorMessage(e)) }
-    finally { setBusy(false) }
-  }
-
   async function handleFinishLogin(e: FormEvent) {
     e.preventDefault(); setError(''); setBusy(true)
     try { await completeLogin(email); setNotice('Inloggen gelukt.') }
@@ -1711,11 +1704,10 @@ export default function App() {
     {!firebaseConfigured ? <main className="setup-wrap"><div className="setup-card"><div className="eyebrow"><ShieldCheck size={15}/> TECHNISCHE INSTELLING</div><h1>De basis staat.<br/><em>Firebase moet nog worden gekoppeld.</em></h1><p>De applicatie is klaar om met je Firebase-project te verbinden. Vul de zes Firebase-waarden in bij de omgevingsvariabelen van Vercel. Je vindt ze in Firebase onder Projectinstellingen → Algemeen → Je apps → SDK-configuratie.</p><div className="code-note">VITE_FIREBASE_API_KEY<br/>VITE_FIREBASE_AUTH_DOMAIN<br/>VITE_FIREBASE_PROJECT_ID<br/>VITE_FIREBASE_STORAGE_BUCKET<br/>VITE_FIREBASE_MESSAGING_SENDER_ID<br/>VITE_FIREBASE_APP_ID</div><p className="muted">Gebruik de waarden uit de Firebase Web SDK-configuratie. Geen service-accountbestand of private key.</p></div></main>
     : !user ? <main className="login-layout">
       <section className="hero-panel"><div className="hero-glow"/><div className="hero-content"><div className="eyebrow"><Sparkles size={14}/> HET MUZIEKJAAR ALS BELEGGING</div><h1>Jouw smaak.<br/><em>Jouw portfolio.</em><br/>Jouw Top 2000.</h1><p>Koop de klassiekers, volg hun koers en ontdek wie van je vrienden de beste muzikale belegger is.</p><div className="hero-bottom"><div className="sound-bars"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div><span>2.000 nummers · Eén gezamenlijke ranglijst</span></div></div><div className="hero-vertical">NPO RADIO 2 · TOP 2000</div></section>
-      <section className="login-panel"><div className="login-card"><div className="eyebrow">WELKOM BIJ DE TOP 2000</div><h2>{loginMode === 'register' ? 'Maak je account.' : loginMode === 'link' ? 'Inloggen met e-maillink.' : 'Speel mee.'}</h2><p className="muted">Gebruik een e-mailadres dat je zelf kunt openen. Je hebt geen Google- of Outlook-account nodig.</p>
+      <section className="login-panel"><div className="login-card"><div className="eyebrow">WELKOM BIJ DE TOP 2000</div><h2>{loginMode === 'register' ? 'Maak je account.' : 'Speel mee.'}</h2><p className="muted">Gebruik een e-mailadres dat je zelf kunt openen. Je hebt geen Google- of Outlook-account nodig.</p>
         {!isEmailLink() && <div className="login-mode-switch"><button type="button" className={loginMode==='login'?'selected':''} onClick={()=>{setLoginMode('login');setError('');setNotice('')}}>Inloggen</button><button type="button" className={loginMode==='register'?'selected':''} onClick={()=>{setLoginMode('register');setError('');setNotice('')}}>Account maken</button></div>}
-        {loginMode === 'link' || isEmailLink() ? <form onSubmit={isEmailLink() ? handleFinishLogin : handleSendLink} className="login-form"><label htmlFor="email">E-mailadres</label><input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="jij@voorbeeld.nl" autoComplete="email" required/><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Even geduld…' : isEmailLink() ? 'Inloggen afronden' : 'Stuur inloglink'} <ArrowUpRight size={17}/></button></form> : <form onSubmit={handlePasswordAuth} className="login-form"><label htmlFor="email">E-mailadres</label><input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="jij@voorbeeld.nl" autoComplete="email" required/><label htmlFor="password">Wachtwoord</label><input id="password" type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Minimaal 6 tekens" autoComplete={loginMode==='register'?'new-password':'current-password'} minLength={6} required/>{loginMode==='register' && <><label htmlFor="confirm-password">Herhaal wachtwoord</label><input id="confirm-password" type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Wachtwoord opnieuw" autoComplete="new-password" minLength={6} required/></>}<button className="primary-button" type="submit" disabled={busy}>{busy ? 'Even geduld…' : loginMode==='register' ? 'Account aanmaken' : 'Inloggen'} <ArrowUpRight size={17}/></button></form>}
-        {loginMode==='login' && !isEmailLink() && <div className="login-extra-actions"><button type="button" className="text-action" onClick={()=>void handlePasswordReset()}>Wachtwoord vergeten?</button><button type="button" className="text-action" onClick={()=>{setLoginMode('link');setError('');setNotice('')}}>Liever een inloglink ontvangen?</button></div>}
-        {loginMode==='link' && <button type="button" className="text-action" onClick={()=>setLoginMode('login')}>Terug naar wachtwoordlogin</button>}
+        {isEmailLink() ? <form onSubmit={handleFinishLogin} className="login-form"><label htmlFor="email">E-mailadres</label><input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="jij@voorbeeld.nl" autoComplete="email" required/><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Even geduld…' : 'Inloggen afronden'} <ArrowUpRight size={17}/></button></form> : <form onSubmit={handlePasswordAuth} className="login-form"><label htmlFor="email">E-mailadres</label><input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="jij@voorbeeld.nl" autoComplete="email" required/><label htmlFor="password">Wachtwoord</label><input id="password" type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Minimaal 6 tekens" autoComplete={loginMode==='register'?'new-password':'current-password'} minLength={6} required/>{loginMode==='register' && <><label htmlFor="confirm-password">Herhaal wachtwoord</label><input id="confirm-password" type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Wachtwoord opnieuw" autoComplete="new-password" minLength={6} required/><div className="password-security-note"><ShieldCheck size={16}/><span>Je wachtwoord wordt via Firebase Authentication beveiligd opgeslagen als hash, niet als leesbare tekst. Gebruik bij voorkeur een uniek wachtwoord dat je niet op andere websites gebruikt. Kies iets sterks dat je zelf goed kunt onthouden.</span></div></>}<button className="primary-button" type="submit" disabled={busy}>{busy ? 'Even geduld…' : loginMode==='register' ? 'Account aanmaken' : 'Inloggen'} <ArrowUpRight size={17}/></button></form>}
+        {loginMode==='login' && !isEmailLink() && <div className="login-extra-actions"><button type="button" className="text-action" onClick={()=>void handlePasswordReset()}>Wachtwoord vergeten?</button></div>}
         {notice && <div className="notice success">{notice}</div>}{error && <div className="notice error">{error}</div>}
         <div className="login-foot"><ShieldCheck size={15}/><span>Je gebruikt een eigen wachtwoord voor deze game. Dit is niet het wachtwoord van je e-mailaccount.</span></div>
         <p className="login-contact">Vragen, suggesties of werkt er iets niet? Mail <a href="mailto:roykienhuis@hotmail.com">roykienhuis@hotmail.com</a>.</p>

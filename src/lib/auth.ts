@@ -3,7 +3,6 @@ import {
   updatePassword,
   isSignInWithEmailLink,
   sendPasswordResetEmail,
-  sendSignInLinkToEmail,
   signInWithEmailAndPassword,
   signInWithEmailLink,
   signOut,
@@ -52,15 +51,6 @@ export async function addPasswordToCurrentAccount(password: string) {
   if (!currentUser?.email) throw new Error('Log eerst in met je bestaande account voordat je een wachtwoord instelt.')
   await updatePassword(currentUser, password)
   return currentUser
-}
-
-export async function sendLoginLink(email: string) {
-  const { auth } = requireFirebase()
-  await keepSessionOnDevice()
-  const normalizedEmail = normalizeEmail(email)
-  const settings = { url: `${window.location.origin}/login`, handleCodeInApp: true }
-  await sendSignInLinkToEmail(auth, normalizedEmail, settings)
-  window.localStorage.setItem(EMAIL_KEY, normalizedEmail)
 }
 
 export function isEmailLink(url = window.location.href) {

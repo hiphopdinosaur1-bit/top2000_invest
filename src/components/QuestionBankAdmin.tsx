@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, getDocs, orderBy, query, serverTimestamp, updateDoc, writeBatch, type Firestore } from 'firebase/firestore'
 import { BookOpen, ExternalLink, Plus, Search, Trash2, ArrowLeft, ArrowRight, Undo2, Sparkles } from 'lucide-react'
 import { expandedQuestionSeeds } from '../data/question-bank-seed'
+import { evergreenQuestionSeeds } from '../data/evergreen-question-seed'
 
 type QuestionStatus = 'draft' | 'approved' | 'archived'
 type Question = {
@@ -42,6 +43,7 @@ const starterQuestions: Omit<Question, 'id' | 'createdAt'>[] = [
   { question: 'Hoeveel nummers stonden volgens NPO in iedere editie van 1999 tot en met 2025?', options: ['231', '365', '531', '700'], correctAnswer: '531', explanation: 'NPO noemt 531 nummers die in alle edities van 1999 tot en met 2025 vertegenwoordigd waren.', category: 'Top 2000', difficulty: 'Moeilijk', sourceTitle: 'NPO Radio 2 – Historie 27e Top 2000', sourceUrl: NPO_PRESS, status: 'draft', editionScope: 'T/m 2025' },
   { question: 'Welke artiestenstatistiek kun je op de officiële Top 2000-statistiekenpagina bekijken?', options: ['Alleen maandelijkse albumverkopen', 'Hoeveel noteringen artiesten op hun naam hebben', 'Concertkaartverkoop wereldwijd', 'Aantal streams per platform'], correctAnswer: 'Hoeveel noteringen artiesten op hun naam hebben', explanation: 'De officiële statistiekenpagina bevat een overzicht van populaire artiesten en hun aantal noteringen.', category: 'Artiesten', difficulty: 'Makkelijk', sourceTitle: 'NPO Radio 2 – Top 2000 in statistieken', sourceUrl: NPO_STATS, status: 'draft', editionScope: 'Permanent' },
   ...expandedQuestionSeeds,
+  ...evergreenQuestionSeeds,
 ]
 
 export default function QuestionBankAdmin({ db, activeEdition = 'Top 2000 2025', tracks = [] }: { db: Firestore | null; activeEdition?: string; tracks?: Array<{ rank: number; title: string; artist: string; previousRank?: number | null }> }) {
@@ -54,6 +56,7 @@ export default function QuestionBankAdmin({ db, activeEdition = 'Top 2000 2025',
   const [revealedAnswers, setRevealedAnswers] = useState<Set<string>>(() => new Set())
   const [statusFilter, setStatusFilter] = useState<'all' | QuestionStatus>('all')
   const [scopeFilter, setScopeFilter] = useState<'all' | 'always' | 'edition'>('all')
+  const [yearFilter, setYearFilter] = useState('all')
   const [showForm, setShowForm] = useState(false)
   const [reviewMode, setReviewMode] = useState(true)
   const [undoItem, setUndoItem] = useState<{ id: string; status: QuestionStatus } | null>(null)
@@ -111,6 +114,30 @@ export default function QuestionBankAdmin({ db, activeEdition = 'Top 2000 2025',
     } catch (e) { setError(e instanceof Error ? e.message : 'De startset kon niet worden toegevoegd of bijgewerkt.') }
     finally { setBusy(false) }
   }
+  function getQuestionYear(q: Question): number | null {
+    const fromField = Number(q.editionYear)
+    if (Number.isInteger(fromField) && fromField >= 1999 && fromField <= 2100) return fromField
+    const match = `${q.editionScope || ''} ${q.sourceTitle || ''}`.match(/(?:Top 2000|Editie|edition)\s*(20\d{2})/i)
+    return match ? Number(match[1]) : null
+  }
+  async function archiveEditionQuestions(year: number) {
+    if (!db || busy) return
+    const targets = questions.filter(q => getQuestionYear(q) === year && q.status !== 'archived')
+    if (!targets.length) { setMessage(`Geen actieve vragen gevonden die specifiek aan ${year} gekoppeld zijn.`); return }
+    if (!window.confirm(`Weet je zeker dat je ${targets.length} vraag/vragen voor de editie ${year} wilt archiveren? Ze verdwijnen uit toekomstige quizselecties, maar blijven bewaard in het archief.`)) return
+    setBusy(true); setError(''); setMessage('')
+    try {
+      for (let offset = 0; offset < targets.length; offset += 450) {
+        const batch = writeBatch(db)
+        targets.slice(offset, offset + 450).forEach(q => batch.update(doc(db, 'questionBank', q.id), { status: 'archived', archivedAt: serverTimestamp(), updatedAt: serverTimestamp() }))
+        await batch.commit()
+      }
+      await loadQuestions()
+      setMessage(`${targets.length} editievragen van ${year} gearchiveerd. Algemene vragen en vragen over andere edities zijn ongemoeid gelaten.`)
+    } catch (e) { setError(e instanceof Error ? e.message : `Vragen voor ${year} konden niet worden gearchiveerd.`) }
+    finally { setBusy(false) }
+  }
+
   async function addQuestion() {
     if (!db || busy) return
     const options = draft.options.map(x => x.trim()).filter(Boolean)
@@ -182,7 +209,7 @@ export default function QuestionBankAdmin({ db, activeEdition = 'Top 2000 2025',
     finally { setBusy(false) }
   }
 
-  const filtered = useMemo(() => questions.filter(q => (statusFilter === 'all' || q.status === statusFilter) && (scopeFilter === 'all' || (scopeFilter === 'always' ? ['Permanent','Altijd','Editiehistorie'].includes(q.editionScope) : !['Permanent','Altijd','Editiehistorie'].includes(q.editionScope))) && `${q.question} ${q.category} ${q.sourceTitle}`.toLocaleLowerCase('nl-NL').includes(search.toLocaleLowerCase('nl-NL'))), [questions, statusFilter, scopeFilter, search])
+  const filtered = useMemo(() => questions.filter(q => (statusFilter === 'all' || q.status === statusFilter) && (scopeFilter === 'all' || (scopeFilter === 'always' ? ['Permanent','Altijd','Editiehistorie'].includes(q.editionScope) : !['Permanent','Altijd','Editiehistorie'].includes(q.editionScope))) && (yearFilter === 'all' || String(getQuestionYear(q) || '') === yearFilter) && `${q.question} ${q.category} ${q.sourceTitle}`.toLocaleLowerCase('nl-NL').includes(search.toLocaleLowerCase('nl-NL'))), [questions, statusFilter, scopeFilter, yearFilter, search])
   const reviewQueue = filtered.filter(q => q.status === 'draft')
   const reviewCard = reviewQueue[0] ?? null
   const swipe = (delta: number) => { if (!reviewCard || busy || Math.abs(delta) < 70) return; void reviewQuestion(reviewCard, delta > 0 ? 'approved' : 'archived') }
@@ -192,7 +219,7 @@ export default function QuestionBankAdmin({ db, activeEdition = 'Top 2000 2025',
     <div className="question-bank-intro"><div><div className="eyebrow"><BookOpen size={14}/> CONTENTLAB · ALLEEN BEHEER</div><h3>Vragenbank – contentvoorraad</h3><p className="muted">Verzamel en controleer vragen over de Top 2000, nummers en artiesten. De importset bevat {starterQuestions.length} startvragen. Beoordeel concepten met een swipe: rechts goedkeuren, links afwijzen. Afgewezen vragen blijven bewaard in het archief.</p></div><span className="neutral-tag">BEHEER PRIVÉ</span></div>
     <div className="question-bank-stats"><div><strong>{questions.length}</strong><small>Totaal</small></div><div><strong>{count('draft')}</strong><small>Concept</small></div><div><strong>{count('approved')}</strong><small>Goedgekeurd</small></div><div><strong>{count('archived')}</strong><small>Gearchiveerd</small></div></div>
     <div className="question-bank-sources"><strong>Bronnenbeleid</strong><p><b>NPO Radio 2</b> is de primaire bron voor Top 2000-regels, de officiële editiehistorie en gepubliceerde artiestenstatistieken. Vragen over posities en eerste verschijningen zijn afgeleid van het meegeleverde historische projectoverzicht (1999–2025); de uitleg benoemt dat expliciet, zodat dit niet wordt verward met releasejaren. Voor aanvullende artiestenmetadata blijven <b>MusicBrainz</b> en <b>Wikidata</b> mogelijke controlebronnen. Iedere vraag heeft een bronlink en toelichting. De vragen zijn zelf geformuleerd en geen overgenomen quizvragen. Let op: het projectbestand bevat 4.925 unieke rijen, terwijl een NPO-artikel voor 2025 4.927 nummers noemt; daarom gebruiken we geen vragen over het totale aantal unieke nummers totdat die twee ontbrekende records zijn uitgezocht.</p><div className="question-source-links"><a href={NPO_STATS} target="_blank" rel="noreferrer">NPO Top 2000-statistieken <ExternalLink size={12}/></a><a href={NPO_FAQ} target="_blank" rel="noreferrer">NPO veelgestelde vragen <ExternalLink size={12}/></a><a href={NPO_HOF} target="_blank" rel="noreferrer">NPO hofleveranciers 2025 <ExternalLink size={12}/></a><a href="https://musicbrainz.org/doc/MusicBrainz_API" target="_blank" rel="noreferrer">MusicBrainz API <ExternalLink size={12}/></a><a href="https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service" target="_blank" rel="noreferrer">Wikidata SPARQL <ExternalLink size={12}/></a></div></div>
-    <div className="question-bank-toolbar"><label className="search-box"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Zoek vragen of bron…"/></label><select value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)}><option value="all">Alle statussen</option><option value="draft">Concept</option><option value="approved">Goedgekeurd</option><option value="archived">Gearchiveerd</option></select><select value={scopeFilter} onChange={e => setScopeFilter(e.target.value as typeof scopeFilter)}><option value="all">Alle geldigheid</option><option value="always">Altijd-vragen</option><option value="edition">Editievragen</option></select><button className="sell-button" onClick={() => setShowForm(v => !v)}><Plus size={14}/> Eigen vraag</button><button className="sell-button" disabled={busy || tracks.length < 10} onClick={() => void generateEditionQuestions()}><Sparkles size={14}/> Genereer vragen voor {activeYear}</button><button className="buy-button" disabled={busy} onClick={() => void addStarterSet()}>Importeer / actualiseer {starterQuestions.length} conceptvragen</button></div>
+    <div className="question-bank-toolbar"><label className="search-box"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Zoek vragen of bron…"/></label><select value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)}><option value="all">Alle statussen</option><option value="draft">Concept</option><option value="approved">Goedgekeurd</option><option value="archived">Gearchiveerd</option></select><select value={scopeFilter} onChange={e => setScopeFilter(e.target.value as typeof scopeFilter)}><option value="all">Alle geldigheid</option><option value="always">Algemene / historische vragen</option><option value="edition">Editievragen</option></select><select value={yearFilter} onChange={e => setYearFilter(e.target.value)}><option value="all">Alle jaargangen</option>{Array.from(new Set(questions.map(getQuestionYear).filter((year): year is number => year !== null))).sort((a,b)=>b-a).map(year=><option key={year} value={String(year)}>Editie {year}</option>)}</select><button className="sell-button" disabled={busy || !questions.some(q => getQuestionYear(q) === Number(yearFilter === 'all' ? activeYear : yearFilter) && q.status !== 'archived')} onClick={() => void archiveEditionQuestions(Number(yearFilter === 'all' ? activeYear : yearFilter))}>Archiveer vragen {yearFilter === 'all' ? activeYear : yearFilter}</button><button className="sell-button" onClick={() => setShowForm(v => !v)}><Plus size={14}/> Eigen vraag</button><button className="sell-button" disabled={busy || tracks.length < 10} onClick={() => void generateEditionQuestions()}><Sparkles size={14}/> Genereer vragen voor {activeYear}</button><button className="buy-button" disabled={busy} onClick={() => void addStarterSet()}>Importeer / actualiseer {starterQuestions.length} conceptvragen</button></div>
     {message && <div className="notice success import-notice">{message}</div>}{error && <div className="notice error import-notice">{error}</div>}
     <section className="question-swipe-review"><div className="question-swipe-head"><div><span className="eyebrow">SNEL BEOORDELEN</span><strong>Concepten op volgorde</strong><small>{reviewQueue.length ? `1 van ${reviewQueue.length} in deze stap · ${reviewQueue.length} te beoordelen` : 'Geen conceptvragen in deze selectie'}</small></div><button className="text-action" onClick={() => setReviewMode(value => !value)}>{reviewMode ? 'Verberg beoordeling' : 'Toon beoordeling'}</button></div>
       {reviewMode && reviewCard && <article className="question-swipe-card" tabIndex={0} role="group" aria-label="Beoordeel vraag; pijltje links wijst af, pijltje rechts keurt goed" onKeyDown={event => { if (event.key === 'ArrowLeft') { event.preventDefault(); void reviewQuestion(reviewCard, 'archived') } else if (event.key === 'ArrowRight') { event.preventDefault(); void reviewQuestion(reviewCard, 'approved') } }} onPointerDown={event => { pointerStart.current = event.clientX; event.currentTarget.setPointerCapture(event.pointerId) }} onPointerUp={event => { if (pointerStart.current !== null) swipe(event.clientX - pointerStart.current); pointerStart.current = null }} onPointerCancel={() => { pointerStart.current = null }}>

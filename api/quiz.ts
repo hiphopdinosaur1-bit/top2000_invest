@@ -69,7 +69,7 @@ async function getWeeklyQuestion(project:string,token:string,week:string,uid:str
   let assignment=await readDoc(project,token,assignmentPath)
   if(assignment?.data?.questionId&&assignment.data.questionData&&typeof assignment.data.questionData==='object')return {id:String(assignment.data.questionId),data:assignment.data.questionData as JsonMap}
   const approved=await listQuestions(project,token,true)
-  const eligible=approved.filter(q=>['Permanent','Altijd','Editiehistorie',''].includes(String(q.data.editionScope||'Permanent')))
+  const eligible=approved.filter(q=>['Permanent','Altijd','Algemeen','Editiehistorie',''].includes(String(q.data.editionScope||'Permanent')))
   if(!eligible.length)return null
   const recent=new Set(Array.isArray(profile.recentQuestionIds)?profile.recentQuestionIds.map(String):[])
   const unseen=eligible.filter(q=>!recent.has(q.id))
