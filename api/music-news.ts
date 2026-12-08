@@ -18,7 +18,7 @@ export default async function handler(req: any, res: any) {
   try {
     const url = new URL('https://api.gdeltproject.org/api/v2/doc/doc')
     url.search = new URLSearchParams({ query: `"${artist}"`, mode: 'ArtList', format: 'json', maxrecords: '20', sort: 'DateDesc', timespan: '14d' }).toString()
-    const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) })
+    const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(18000) })
     if (!response.ok) throw new Error(`Nieuwsbron gaf HTTP ${response.status}.`)
     const payload = await response.json() as any
     const target = normalise(artist)

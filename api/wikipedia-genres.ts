@@ -57,20 +57,33 @@ export default async function handler(req: any, res: any) {
   try {
     const headers = { Accept: 'application/json', 'User-Agent': `Top2000Beleggingsspel/21.3.1 (https://${getDeploymentHost()}; genre metadata)` }
     const wikiHosts = ['en.wikipedia.org', 'nl.wikipedia.org']
-    const searchResults = await Promise.allSettled(wikiHosts.map(async wikiHost => {
-      const searchUrl = new URL(`https://${wikiHost}/w/api.php`)
-      searchUrl.search = new URLSearchParams({ action: 'query', list: 'search', srsearch: `"${title}" "${artist}"`, srlimit: '5', format: 'json', origin: '*' }).toString()
-      const searchResponse = await fetch(searchUrl, { headers, signal: AbortSignal.timeout(3000) })
-      if (!searchResponse.ok) throw new Error(`Wikipedia (${wikiHost}) gaf HTTP ${searchResponse.status}.`)
-      const searchData = await searchResponse.json() as any
-      return (Array.isArray(searchData?.query?.search) ? searchData.query.search : []).map((item: any) => ({ ...item, wikiHost }))
-    }))
-    const candidates = searchResults.flatMap(result => result.status === 'fulfilled' ? result.value : [])
     const targetTitle = normalise(title), targetArtist = normalise(artist)
-    const candidate = candidates.find((item: any) => {
-      const text = normalise(`${item.title || ''} ${String(item.snippet || '').replace(/<[^>]+>/g, ' ')}`)
-      return text.includes(targetArtist) && text.includes(targetTitle)
+    const searchWikipedia = async (term: string) => {
+      const results = await Promise.allSettled(wikiHosts.map(async wikiHost => {
+        const searchUrl = new URL(`https://${wikiHost}/w/api.php`)
+        searchUrl.search = new URLSearchParams({ action: 'query', list: 'search', srsearch: term, srlimit: '6', format: 'json', origin: '*' }).toString()
+        const searchResponse = await fetch(searchUrl, { headers, signal: AbortSignal.timeout(4500) })
+        if (!searchResponse.ok) throw new Error(`Wikipedia (${wikiHost}) gaf HTTP ${searchResponse.status}.`)
+        const searchData = await searchResponse.json() as any
+        return (Array.isArray(searchData?.query?.search) ? searchData.query.search : []).map((item: any) => ({ ...item, wikiHost }))
+      }))
+      return results.flatMap(result => result.status === 'fulfilled' ? result.value : [])
+    }
+    // Een genre staat doorgaans op de artiestenpagina, niet op de pagina van een losse single.
+    const artistCandidates = await searchWikipedia(`"${artist}" musician OR band`)
+    const artistCandidate = artistCandidates.find((item: any) => {
+      const pageTitle = normalise(String(item.title || ''))
+      const snippet = normalise(String(item.snippet || '').replace(/<[^>]+>/g, ' '))
+      return pageTitle === targetArtist || pageTitle.includes(targetArtist) || snippet.includes(targetArtist)
     })
+    let candidate = artistCandidate
+    if (!candidate?.title) {
+      const trackCandidates = await searchWikipedia(`"${title}" "${artist}"`)
+      candidate = trackCandidates.find((item: any) => {
+        const text = normalise(`${item.title || ''} ${String(item.snippet || '').replace(/<[^>]+>/g, ' ')}`)
+        return text.includes(targetArtist) && text.includes(targetTitle)
+      })
+    }
     if (!candidate?.title) return res.status(200).json({ matched: false, rawTags: [], source: 'Wikipedia' })
 
     const parseUrl = new URL(`https://${candidate.wikiHost}/w/api.php`)
