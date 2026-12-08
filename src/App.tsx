@@ -25,7 +25,7 @@ const tracks = tracks2025 as Track[]
 const money = (value: number) => `${Math.round(value).toLocaleString('nl-NL')} pt`
 type ImportedTrack = { rank:number; title:string; artist:string; year:number|null; previousRank:number|null; matchRank:number|null; rankHistory:Record<string,number|null>; matchStatus:'exact'|'ambiguous'|'unmatched'|'manual'|'new' }
 type GenreIndexJob = { status:'ready'|'running'|'paused'|'completed'|'completed-with-errors'; mode?:'full'|'retry'|'fallback-only'; queue:GenreQueueTrack[]; total:number; cursor:number; processed:number; errors:number; editionId:string; updatedAt:number; lastTrack?:string }
-type GenreReviewFilter = 'needs-review'|'all'|'missing'|'unknown'|'errors'|'no-match'|'manual'|'musicbrainz'|'theaudiodb'|'curated'|'low-score'
+type GenreReviewFilter = 'needs-review'|'all'|'missing'|'unknown'|'errors'|'no-match'|'manual'|'musicbrainz'|'theaudiodb'|'wikipedia'|'curated'|'low-score'
 type GenreMatchCandidate = { recordingId:string; title:string; artist:string; matchScore:number; firstReleaseDate:string }
 const normalize = (value:string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('nl-NL').replace(/&/g,'and').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ')
 const editionYearFromLabel = (label:string, fallback:string) => [...label.matchAll(/20\d{2}/g)].at(-1)?.[0] ?? fallback
@@ -456,7 +456,7 @@ export default function App() {
     const key = trackGenreKey(track)
     const entry = genreIndexEntries[key]
     const genres = genreListForTrack(track)
-    const source = entry?.manualGenres?.length ? 'Handmatig' : entry?.status === 'error' ? 'Fout bij ophalen' : entry?.matchRejected ? 'MusicBrainz-match handmatig afgekeurd' : entry?.source === 'musicbrainz' ? 'MusicBrainz' : entry?.source === 'theaudiodb' ? 'TheAudioDB (automatisch)' : entry?.source === 'curated' ? 'Bestaande indeling' : entry?.status === 'no-match' ? 'Geen automatische match' : entry ? 'Geen genre gevonden' : 'Nog niet geïndexeerd'
+    const source = entry?.manualGenres?.length ? 'Handmatig' : entry?.status === 'error' ? 'Fout bij ophalen' : entry?.matchRejected ? 'MusicBrainz-match handmatig afgekeurd' : entry?.source === 'musicbrainz' ? 'MusicBrainz' : entry?.source === 'theaudiodb' ? 'TheAudioDB (automatisch)' : entry?.source === 'wikipedia' ? 'Wikipedia (fallback)' : entry?.source === 'curated' ? 'Bestaande indeling' : entry?.status === 'no-match' ? 'Geen automatische match' : entry ? 'Geen genre gevonden' : 'Nog niet geïndexeerd'
     return { key, genres, source, entry }
   }
 
@@ -552,7 +552,7 @@ export default function App() {
         const entry = genreIndexEntries[item.key]
         if (entry?.manualGenres?.length) return false
         const hasUsefulGenres = Boolean(entry?.genres?.length && entry.genres.some(g=>normalizeGenreText(g)!=='onbekend'))
-        return !hasUsefulGenres || Boolean(entry?.theAudioDbError)
+        return !hasUsefulGenres || Boolean(entry?.theAudioDbError || entry?.wikipediaError)
       })
       if (!queue.length) { setGenreAdminMessage('Alle nummers in deze editie hebben al een bruikbare genre-indeling.'); return }
       const job: GenreIndexJob = { status:'ready', mode:'fallback-only', queue, total:queue.length, cursor:0, processed:0, errors:0, editionId, updatedAt:Date.now() }
@@ -563,7 +563,7 @@ export default function App() {
         if (lockedUntil > Date.now()) throw new Error('Er draait al een genre-indexering in een ander venster. Wacht tot die klaar is.')
         transaction.set(jobRef, { ...job, createdBy:user?.uid, createdAt:Date.now(), lockedUntil:0, lockedToken:'' })
       })
-      setGenreAdminMessage(`${queue.length.toLocaleString('nl-NL')} nummers zonder bruikbaar genre klaar. De automatische TheAudioDB-aanvulling start nu.`)
+      setGenreAdminMessage(`${queue.length.toLocaleString('nl-NL')} nummers zonder bruikbaar genre klaar. De automatische fallback probeert TheAudioDB en daarna Wikipedia.`)
       void runGenreIndexQueue()
     } catch (e) { setGenreAdminError(errorMessage(e)) }
     finally { setGenreAdminBusy(false) }
@@ -656,10 +656,12 @@ export default function App() {
         let musicBrainzError = ''
         let theAudioDbError = ''
         let audioDbResult: any = null
-        const requestStep = async (url: string, provider: 'MusicBrainz'|'TheAudioDB'): Promise<any> => {
+        let wikipediaResult: any = null
+        let wikipediaError = ''
+        const requestStep = async (url: string, provider: 'MusicBrainz'|'TheAudioDB'|'Wikipedia'): Promise<any> => {
           let lastError = `Onbekende ${provider}-fout`
           for (let attempt=0; attempt<3; attempt++) {
-            const minimumInterval = provider === 'TheAudioDB' ? 2100 : 1150
+            const minimumInterval = provider === 'TheAudioDB' ? 2100 : provider === 'MusicBrainz' ? 1150 : 1000
             const waitMs = Math.max(0, minimumInterval - (Date.now() - lastRequestAt))
             if (waitMs) await new Promise(resolve=>window.setTimeout(resolve, waitMs))
             await renewGenreIndexLock()
@@ -711,13 +713,19 @@ export default function App() {
         }
         const theAudioDbTags = Array.isArray(audioDbResult?.rawTags) ? audioDbResult.rawTags.map((tag:any)=>({name:String(tag.name || ''),count:Number(tag.count || 1)})) : (existingEntry?.theAudioDbTags || [])
         const audioDbGenres = normalizeMusicBrainzTags(theAudioDbTags, genreTagMappings)
-        const chosenGenres = musicBrainzGenres.length ? musicBrainzGenres : audioDbGenres.length ? audioDbGenres : fallback
-        const chosenSource = musicBrainzGenres.length ? 'musicbrainz' : audioDbGenres.length ? 'theaudiodb' : fallback.length ? 'curated' : 'unknown'
-        const requestError = theAudioDbError || musicBrainzError
+        if (!musicBrainzGenres.length && !audioDbGenres.length && !existingEntry?.wikipediaTags?.length) {
+          try { wikipediaResult = await requestStep(`/api/wikipedia-genres?title=${encodeURIComponent(item.title)}&artist=${encodeURIComponent(item.artist)}`, 'Wikipedia') }
+          catch (e) { wikipediaError = errorMessage(e) }
+        }
+        const wikipediaTags = Array.isArray(wikipediaResult?.rawTags) ? wikipediaResult.rawTags.map((tag:any)=>({name:String(tag.name || ''),count:Number(tag.count || 1)})) : (existingEntry?.wikipediaTags || [])
+        const wikipediaGenres = normalizeMusicBrainzTags(wikipediaTags, genreTagMappings)
+        const chosenGenres = musicBrainzGenres.length ? musicBrainzGenres : audioDbGenres.length ? audioDbGenres : wikipediaGenres.length ? wikipediaGenres : fallback
+        const chosenSource = musicBrainzGenres.length ? 'musicbrainz' : audioDbGenres.length ? 'theaudiodb' : wikipediaGenres.length ? 'wikipedia' : fallback.length ? 'curated' : 'unknown'
+        const requestError = wikipediaError || theAudioDbError || musicBrainzError
         const entry: TrackGenreEntry = {
           ...(existingEntry || {}),
           key:item.key, identity:item.identity, title:item.title, artist:item.artist,
-          genres:chosenGenres.length ? chosenGenres : ['onbekend'], rawTags, theAudioDbTags,
+          genres:chosenGenres.length ? chosenGenres : ['onbekend'], rawTags, theAudioDbTags, wikipediaTags,
           source:chosenSource,
           status:chosenGenres.length ? 'indexed' : requestError ? 'error' : 'no-match',
           ...(payload?.recordingId ? { musicbrainzId:String(payload.recordingId) } : {}),
@@ -733,6 +741,8 @@ export default function App() {
         else delete entry.musicBrainzError
         if (theAudioDbError) entry.theAudioDbError = theAudioDbError
         else delete entry.theAudioDbError
+        if (wikipediaError) entry.wikipediaError = wikipediaError
+        else delete entry.wikipediaError
         if (requestError && !chosenGenres.length) errors++
         pending.push(entry)
         cursor++
@@ -772,7 +782,7 @@ export default function App() {
       const entry: TrackGenreEntry = {
         key, identity:trackGenreIdentity({title,artist}), title, artist,
         genres:current?.genres?.length && !current.genres.every(g=>normalizeGenreText(g)==='onbekend') ? current.genres : fallback.length ? fallback : ['onbekend'],
-        manualGenres, rawTags:current?.rawTags || [], theAudioDbTags:current?.theAudioDbTags || [], ...(current?.theAudioDbId ? {theAudioDbId:current.theAudioDbId} : {}), source:current?.source || (fallback.length ? 'curated' : 'unknown'),
+        manualGenres, rawTags:current?.rawTags || [], theAudioDbTags:current?.theAudioDbTags || [], wikipediaTags:current?.wikipediaTags || [], ...(current?.theAudioDbId ? {theAudioDbId:current.theAudioDbId} : {}), source:current?.source || (fallback.length ? 'curated' : 'unknown'),
         status:current?.status || 'manual', ...(current?.musicbrainzId ? {musicbrainzId:current.musicbrainzId} : {}),
         ...(current?.musicbrainzTitle ? {musicbrainzTitle:current.musicbrainzTitle} : {}),
         ...(current?.musicbrainzArtist ? {musicbrainzArtist:current.musicbrainzArtist} : {}),
@@ -836,12 +846,13 @@ export default function App() {
       const rawTags = Array.isArray(body.rawTags) ? body.rawTags.map((tag:any)=>({name:String(tag.name || ''),count:Number(tag.count || 1)})) : []
       const matchedGenres = normalizeMusicBrainzTags(rawTags, genreTagMappings)
       const audioDbGenres = normalizeMusicBrainzTags(current?.theAudioDbTags || [], genreTagMappings)
+      const wikipediaGenres = normalizeMusicBrainzTags(current?.wikipediaTags || [], genreTagMappings)
       const fallback = genresForTrack(genreMatchTrack).map(g=>g.trim()).filter(g=>g && g.toLocaleLowerCase('nl-NL') !== 'onbekend')
       const entry: TrackGenreEntry = {
         key:genreMatchTrack.key, identity:trackGenreIdentity(genreMatchTrack), title:genreMatchTrack.title, artist:genreMatchTrack.artist,
-        genres:matchedGenres.length ? matchedGenres : audioDbGenres.length ? audioDbGenres : fallback.length ? fallback : ['onbekend'],
-        ...(current?.manualGenres?.length ? {manualGenres:current.manualGenres} : {}), rawTags, theAudioDbTags:current?.theAudioDbTags || [], ...(current?.theAudioDbId ? {theAudioDbId:current.theAudioDbId} : {}),
-        source:matchedGenres.length ? 'musicbrainz' : audioDbGenres.length ? 'theaudiodb' : fallback.length ? 'curated' : 'unknown', status:'indexed',
+        genres:matchedGenres.length ? matchedGenres : audioDbGenres.length ? audioDbGenres : wikipediaGenres.length ? wikipediaGenres : fallback.length ? fallback : ['onbekend'],
+        ...(current?.manualGenres?.length ? {manualGenres:current.manualGenres} : {}), rawTags, theAudioDbTags:current?.theAudioDbTags || [], wikipediaTags:current?.wikipediaTags || [], ...(current?.theAudioDbId ? {theAudioDbId:current.theAudioDbId} : {}),
+        source:matchedGenres.length ? 'musicbrainz' : audioDbGenres.length ? 'theaudiodb' : wikipediaGenres.length ? 'wikipedia' : fallback.length ? 'curated' : 'unknown', status:'indexed',
         musicbrainzId:candidate.recordingId, musicbrainzTitle:String(body.matchedTitle || candidate.title),
         musicbrainzArtist:String(body.matchedArtist || candidate.artist), matchScore:candidate.matchScore, matchRejected:false, updatedAt:Date.now()
       }
@@ -860,10 +871,11 @@ export default function App() {
     setGenreAdminBusy(true); setGenreAdminError('')
     try {
       const audioDbGenres = normalizeMusicBrainzTags(current.theAudioDbTags || [],genreTagMappings)
+      const wikipediaGenres = normalizeMusicBrainzTags(current.wikipediaTags || [],genreTagMappings)
       const fallback = genresForTrack(track).map(g=>g.trim()).filter(g=>g && g.toLocaleLowerCase('nl-NL') !== 'onbekend')
-      const nextGenres = audioDbGenres.length ? audioDbGenres : fallback
+      const nextGenres = audioDbGenres.length ? audioDbGenres : wikipediaGenres.length ? wikipediaGenres : fallback
       const next: TrackGenreEntry = {
-        ...current, genres:nextGenres.length ? nextGenres : ['onbekend'], source:audioDbGenres.length ? 'theaudiodb' : fallback.length ? 'curated' : 'unknown',
+        ...current, genres:nextGenres.length ? nextGenres : ['onbekend'], source:audioDbGenres.length ? 'theaudiodb' : wikipediaGenres.length ? 'wikipedia' : fallback.length ? 'curated' : 'unknown',
         status:audioDbGenres.length || fallback.length ? 'indexed' : 'no-match', musicbrainzId:'', musicbrainzTitle:'', musicbrainzArtist:'', matchScore:0, rawTags:[], matchRejected:true,
         error:'MusicBrainz-match handmatig afgekeurd.', updatedAt:Date.now()
       }
@@ -911,13 +923,14 @@ export default function App() {
       const updatesByBucket = new Map<string,Record<string,TrackGenreEntry>>()
       let changed = 0
       for (const entry of Object.values(genreIndexEntries)) {
-        if ((!entry.rawTags?.length && !entry.theAudioDbTags?.length) || entry.manualGenres?.length) continue
+        if ((!entry.rawTags?.length && !entry.theAudioDbTags?.length && !entry.wikipediaTags?.length) || entry.manualGenres?.length) continue
         const mappedMusicBrainz = normalizeMusicBrainzTags(entry.rawTags || [],nextMappings)
         const mappedAudioDb = normalizeMusicBrainzTags(entry.theAudioDbTags || [],nextMappings)
-        const mappedGenres = mappedMusicBrainz.length ? mappedMusicBrainz : mappedAudioDb
+        const mappedWikipedia = normalizeMusicBrainzTags(entry.wikipediaTags || [],nextMappings)
+        const mappedGenres = mappedMusicBrainz.length ? mappedMusicBrainz : mappedAudioDb.length ? mappedAudioDb : mappedWikipedia
         const fallback = genresForTrack(entry).map(g=>g.trim()).filter(g=>g && g.toLocaleLowerCase('nl-NL') !== 'onbekend')
         const nextGenres = mappedGenres.length ? mappedGenres : fallback.length ? fallback : ['onbekend']
-        const nextSource = mappedMusicBrainz.length ? 'musicbrainz' : mappedAudioDb.length ? 'theaudiodb' : fallback.length ? 'curated' : 'unknown'
+        const nextSource = mappedMusicBrainz.length ? 'musicbrainz' : mappedAudioDb.length ? 'theaudiodb' : mappedWikipedia.length ? 'wikipedia' : fallback.length ? 'curated' : 'unknown'
         if (JSON.stringify(entry.genres) === JSON.stringify(nextGenres) && entry.source === nextSource) continue
         const nextEntry: TrackGenreEntry = {...entry,genres:nextGenres,source:nextSource,updatedAt:Date.now()}
         const bucket = genreBucketId(entry.key)
@@ -975,10 +988,11 @@ export default function App() {
     else if (!entry.genres?.length || entry.genres.every(g=>normalizeGenreText(g)==='onbekend')) acc.unknown++
     else if (entry.source === 'musicbrainz') acc.musicbrainz++
     else if (entry.source === 'theaudiodb') acc.theaudiodb++
+    else if (entry.source === 'wikipedia') acc.wikipedia++
     else if (entry.source === 'curated') acc.curated++
     else acc.unknown++
     return acc
-  }, { musicbrainz:0, theaudiodb:0, curated:0, manual:0, unknown:0, errors:0, missing:0, noMatch:0 }), [genreEditorTracks, genreIndexEntries])
+  }, { musicbrainz:0, theaudiodb:0, wikipedia:0, curated:0, manual:0, unknown:0, errors:0, missing:0, noMatch:0 }), [genreEditorTracks, genreIndexEntries])
 
   const filteredGenreAdminRows = useMemo(() => {
     const term = genreAdminQuery.trim().toLocaleLowerCase('nl-NL')
@@ -987,17 +1001,18 @@ export default function App() {
       const manual = Boolean(entry?.manualGenres?.length)
       const unknown = Boolean(entry && (!entry.genres?.length || entry.genres.every(g=>normalizeGenreText(g)==='onbekend')))
       const matchesFilter = genreReviewFilter === 'all'
-        || (genreReviewFilter === 'needs-review' && !manual && (!entry || entry.status === 'error' || entry.status === 'no-match' || unknown || Boolean(entry.theAudioDbError) || (Boolean(entry.musicbrainzId) && Number(entry.matchScore ?? 100) < 100)))
+        || (genreReviewFilter === 'needs-review' && !manual && (!entry || entry.status === 'error' || entry.status === 'no-match' || unknown || Boolean(entry.theAudioDbError) || Boolean(entry.wikipediaError) || (Boolean(entry.musicbrainzId) && Number(entry.matchScore ?? 100) < 100)))
         || (genreReviewFilter === 'missing' && !entry)
         || (genreReviewFilter === 'unknown' && !manual && unknown)
-        || (genreReviewFilter === 'errors' && !manual && (entry?.status === 'error' || Boolean(entry?.theAudioDbError)))
+        || (genreReviewFilter === 'errors' && !manual && (entry?.status === 'error' || Boolean(entry?.theAudioDbError) || Boolean(entry?.wikipediaError)))
         || (genreReviewFilter === 'no-match' && !manual && entry?.status === 'no-match')
         || (genreReviewFilter === 'manual' && manual)
         || (genreReviewFilter === 'musicbrainz' && Boolean(entry?.musicbrainzId))
         || (genreReviewFilter === 'theaudiodb' && entry?.source === 'theaudiodb')
+        || (genreReviewFilter === 'wikipedia' && entry?.source === 'wikipedia')
         || (genreReviewFilter === 'curated' && entry?.source === 'curated')
         || (genreReviewFilter === 'low-score' && !manual && Boolean(entry?.musicbrainzId) && Number(entry?.matchScore ?? 100) < 100)
-      const searchable = `${track.rank} ${track.title} ${track.artist} ${[...(entry?.rawTags || []), ...(entry?.theAudioDbTags || [])].map(tag=>tag.name).join(' ')} ${entry?.musicbrainzTitle || ''} ${entry?.musicbrainzArtist || ''}`.toLocaleLowerCase('nl-NL')
+      const searchable = `${track.rank} ${track.title} ${track.artist} ${[...(entry?.rawTags || []), ...(entry?.theAudioDbTags || []), ...(entry?.wikipediaTags || [])].map(tag=>tag.name).join(' ')} ${entry?.musicbrainzTitle || ''} ${entry?.musicbrainzArtist || ''}`.toLocaleLowerCase('nl-NL')
       return matchesFilter && (!term || searchable.includes(term))
     }).sort((a,b) => {
       const ea=genreIndexEntries[trackGenreKey(a)], eb=genreIndexEntries[trackGenreKey(b)]
@@ -1012,7 +1027,7 @@ export default function App() {
     const counts = new Map<string,{name:string;tracks:Set<string>;examples:string[]}>()
     for (const track of genreEditorTracks) {
       const entry = genreIndexEntries[trackGenreKey(track)]
-      for (const tag of [...(entry?.rawTags || []), ...(entry?.theAudioDbTags || [])]) {
+      for (const tag of [...(entry?.rawTags || []), ...(entry?.theAudioDbTags || []), ...(entry?.wikipediaTags || [])]) {
         const key = normalizeGenreText(tag.name)
         if (!key) continue
         const row = counts.get(key) || {name:tag.name,tracks:new Set<string>(),examples:[]}
@@ -1037,7 +1052,7 @@ export default function App() {
   const genreTagPageCount = Math.max(1, Math.ceil(unmappedTagRows.length / 60))
   const genreTagPageRows = useMemo(() => unmappedTagRows.slice(genreTagPage * 60, genreTagPage * 60 + 60), [unmappedTagRows, genreTagPage])
 
-  const audioDbRetryCount = useMemo(() => genreEditorTracks.reduce((count,track)=>{const entry=genreIndexEntries[trackGenreKey(track)];return count + (!entry?.manualGenres?.length && entry?.theAudioDbError && entry.status==='indexed' ? 1 : 0)},0),[genreEditorTracks,genreIndexEntries])
+  const audioDbRetryCount = useMemo(() => genreEditorTracks.reduce((count,track)=>{const entry=genreIndexEntries[trackGenreKey(track)];return count + (!entry?.manualGenres?.length && (entry?.theAudioDbError || entry?.wikipediaError) && entry.status==='indexed' ? 1 : 0)},0),[genreEditorTracks,genreIndexEntries])
 
   const retryableGenreCount = useMemo(() => genreEditorTracks.reduce((count,track)=>{
     const entry=genreIndexEntries[trackGenreKey(track)]
@@ -1664,12 +1679,13 @@ export default function App() {
   <div className="admin-setting-card"><div><strong>Actieve editie</strong><p className="muted">Naam van de Top 2000-lijst die momenteel wordt gebruikt.</p></div><div className="admin-edition"><input value={activeEdition} onChange={e=>setActiveEdition(e.target.value)} aria-label="Actieve editie"/><button className="buy-button" disabled={adminBusy || !activeEdition.trim()} onClick={()=>void saveGameSettings({activeEdition:activeEdition.trim()})}>Opslaan</button></div></div>
 </section></div>{activeEditionId && <div className="panel-subsection"><div><strong>Database-optimalisatie</strong><p className="muted">Zet de actieve Top 2000 om van 2.000 losse Firestore-documenten naar 20 compacte documenten. Dit is een eenmalige migratie.</p></div><button className="sell-button" disabled={adminBusy} onClick={()=>void migrateActiveEditionToChunks()}>Optimaliseer actieve editie</button></div>}</>}{adminSection==='genres' && <>
   <div className="genre-admin-intro">
-    <div><div className="eyebrow">MUZIEKDATA · KWALITEITSCONTROLE</div><h3>Genre-index en correcties</h3><p className="muted">MusicBrainz wordt eerst geraadpleegd. Als daar geen bruikbare genres uitkomen, vult TheAudioDB de ontbrekende genres automatisch aan op basis van genres per nummer. Gebruik vooral “Vul ontbrekende genres automatisch aan” voor de resterende oningedeelde nummers; daarna kun je alleen de echte twijfelgevallen nalopen. Handmatige correcties blijven leidend. Chosic heeft geen stabiele officiële openbare API en wordt daarom niet via kwetsbare scraping uitgelezen. Spotify is geen betrouwbare gratis bulkbron voor dit project vanwege de huidige API-toegangsbeperkingen. Wikipedia is bruikbaar voor context over artiesten, maar levert geen consistente genredata per opname. De huidige gratis MusicBrainz/TheAudioDB-volgorde blijft daarom de automatische route.</p></div>
+    <div><div className="eyebrow">MUZIEKDATA · KWALITEITSCONTROLE</div><h3>Genre-index en correcties</h3><p className="muted">MusicBrainz wordt eerst geraadpleegd, daarna TheAudioDB en als derde fallback Wikipedia. Wikipedia wordt alleen gebruikt wanneer de eerste twee bronnen geen bruikbaar genre opleveren en er op de gevonden pagina een expliciet genreveld beschikbaar is. Daarna volgt pas de bestaande indeling. Handmatige correcties blijven altijd leidend. Chosic heeft geen stabiele officiële openbare API en Spotify is geen betrouwbare gratis bulkbron voor dit project.</p></div>
     <span className="neutral-tag">32 DATABASEBUCKETS</span>
   </div>
   <div className="genre-stats-grid">
     <div><strong>{activeGenreStats.musicbrainz}</strong><small>Genres uit MusicBrainz</small></div>
     <div><strong>{activeGenreStats.theaudiodb}</strong><small>Automatisch via TheAudioDB</small></div>
+    <div><strong>{activeGenreStats.wikipedia}</strong><small>Fallback via Wikipedia</small></div>
     <div><strong>{activeGenreStats.curated}</strong><small>Bestaande indeling</small></div>
     <div><strong>{activeGenreStats.manual}</strong><small>Handmatige correcties</small></div>
     <div><strong>{activeGenreStats.missing}</strong><small>Nog geen indexrecord</small></div>
@@ -1682,16 +1698,16 @@ export default function App() {
     <div className="genre-index-actions">
       <button className="primary-button" disabled={genreAdminBusy || genreIndexLoading || genreEditorLoading || genreWorkerRunning} onClick={()=>void (genreIndexJob && genreIndexJob.editionId === selectedGenreEditionId && ['ready','paused','running'].includes(genreIndexJob.status) && genreIndexJob.cursor < genreIndexJob.total ? runGenreIndexQueue() : prepareGenreIndexing(false))}>{genreAdminBusy ? 'Voorbereiden…' : genreWorkerRunning ? 'Indexeren…' : genreIndexJob && genreIndexJob.editionId === selectedGenreEditionId && ['ready','paused','running'].includes(genreIndexJob.status) && genreIndexJob.cursor < genreIndexJob.total ? 'Hervat indexering' : 'Indexeer nieuwe nummers'} <ArrowUpRight size={15}/></button>
       <button className="sell-button" disabled={genreAdminBusy || genreIndexLoading || genreEditorLoading || genreWorkerRunning || hasResumableGenreJob || retryableGenreCount===0} onClick={()=>void prepareGenreIndexing(true)}>Probeer fouten / geen match opnieuw ({retryableGenreCount})</button>
-      <button className="sell-button" disabled={genreAdminBusy || genreIndexLoading || genreEditorLoading || genreWorkerRunning || hasResumableGenreJob || (activeGenreStats.unknown+activeGenreStats.missing+activeGenreStats.noMatch+activeGenreStats.errors+audioDbRetryCount)===0} onClick={()=>void prepareGenreFallback()}>Vul ontbrekende genres automatisch aan via TheAudioDB ({activeGenreStats.unknown+activeGenreStats.missing+activeGenreStats.noMatch+activeGenreStats.errors+audioDbRetryCount})</button>
+      <button className="sell-button" disabled={genreAdminBusy || genreIndexLoading || genreEditorLoading || genreWorkerRunning || hasResumableGenreJob || (activeGenreStats.unknown+activeGenreStats.missing+activeGenreStats.noMatch+activeGenreStats.errors+audioDbRetryCount)===0} onClick={()=>void prepareGenreFallback()}>Vul ontbrekende genres automatisch aan via de databronnen ({activeGenreStats.unknown+activeGenreStats.missing+activeGenreStats.noMatch+activeGenreStats.errors+audioDbRetryCount})</button>
       <button className="sell-button" disabled={!genreWorkerRunning} onClick={()=>void pauseGenreIndexQueue()}>Pauzeren</button>
     </div>
   </div>
   {genreIndexLoading && <div className="notice import-notice">Genre-index laden uit Firestore…</div>}{genreEditorLoading && <div className="notice import-notice">Geselecteerde Top 2000-lijst laden…</div>}
-  {genreIndexJob && <div className="genre-job-status"><div className="genre-job-top"><strong>{genreIndexJob.status==='completed'?'Indexering afgerond':genreIndexJob.status==='completed-with-errors'?'Afgerond met fouten':genreIndexJob.status==='paused'?'Indexering gepauzeerd':genreIndexJob.status==='running'?'Indexering actief':'Indexering klaar om te starten'}</strong><span>{Number(genreIndexJob.cursor||0).toLocaleString('nl-NL')} / {Number(genreIndexJob.total||0).toLocaleString('nl-NL')}</span></div><div className="genre-progress-track"><i style={{width:`${genreIndexJob.total ? Math.min(100, Number(genreIndexJob.cursor||0)/genreIndexJob.total*100) : 0}%`}}/></div><small>{genreIndexJob.errors || 0} fouten · laatst verwerkt: {genreIndexJob.lastTrack || 'nog niets'}</small><p className="muted">De indexering wacht minimaal 2,1 seconde tussen TheAudioDB-aanvragen. De wachtrij is hervatbaar; bestaande handmatige correcties worden overgeslagen. Bij een TheAudioDB-aanvulling worden alleen nummers zonder bruikbaar genre opnieuw opgehaald.</p></div>}
+  {genreIndexJob && <div className="genre-job-status"><div className="genre-job-top"><strong>{genreIndexJob.status==='completed'?'Indexering afgerond':genreIndexJob.status==='completed-with-errors'?'Afgerond met fouten':genreIndexJob.status==='paused'?'Indexering gepauzeerd':genreIndexJob.status==='running'?'Indexering actief':'Indexering klaar om te starten'}</strong><span>{Number(genreIndexJob.cursor||0).toLocaleString('nl-NL')} / {Number(genreIndexJob.total||0).toLocaleString('nl-NL')}</span></div><div className="genre-progress-track"><i style={{width:`${genreIndexJob.total ? Math.min(100, Number(genreIndexJob.cursor||0)/genreIndexJob.total*100) : 0}%`}}/></div><small>{genreIndexJob.errors || 0} fouten · laatst verwerkt: {genreIndexJob.lastTrack || 'nog niets'}</small><p className="muted">De indexering respecteert de wachttijden van de bronnen. De volgorde is MusicBrainz, TheAudioDB, Wikipedia en daarna de bestaande indeling. De wachtrij is hervatbaar; bestaande handmatige correcties worden overgeslagen.</p></div>}
   {genreAdminMessage && <div className="notice success import-notice">{genreAdminMessage}</div>}{genreAdminError && <div className="notice error import-notice">{genreAdminError}</div>}
   <div className="genre-editor panel-subsection">
     <div className="panel-heading"><div><div className="eyebrow">CONTROLE & CORRECTIES</div><h3>Genres per nummer</h3><p className="muted">De standaardweergave toont eerst nummers die aandacht nodig hebben. Kies een filter om ook alle correcte classificaties of handmatige correcties te bekijken.</p></div><span className="track-count">{filteredGenreAdminRows.length.toLocaleString('nl-NL')} resultaten</span></div>
-    <div className="genre-review-toolbar"><label className="search-box"><Search size={16}/><input value={genreAdminQuery} onChange={e=>{setGenreAdminQuery(e.target.value);setGenreAdminPage(0)}} placeholder="Zoek titel, artiest, rang of bron-tag…" aria-label="Zoek in genre-index"/></label><select value={genreReviewFilter} onChange={e=>{setGenreReviewFilter(e.target.value as GenreReviewFilter);setGenreAdminPage(0)}} aria-label="Filter genre-index"><option value="needs-review">Aandacht nodig</option><option value="all">Alle nummers</option><option value="missing">Nog niet geïndexeerd</option><option value="unknown">Geen bruikbaar genre</option><option value="errors">Technische fouten</option><option value="no-match">Geen MusicBrainz-match</option><option value="low-score">Matchscore lager dan 100</option><option value="musicbrainz">MusicBrainz-matches</option><option value="theaudiodb">TheAudioDB-fallback</option><option value="curated">Bestaande indeling</option><option value="manual">Handmatig aangepast</option></select></div>
+    <div className="genre-review-toolbar"><label className="search-box"><Search size={16}/><input value={genreAdminQuery} onChange={e=>{setGenreAdminQuery(e.target.value);setGenreAdminPage(0)}} placeholder="Zoek titel, artiest, rang of bron-tag…" aria-label="Zoek in genre-index"/></label><select value={genreReviewFilter} onChange={e=>{setGenreReviewFilter(e.target.value as GenreReviewFilter);setGenreAdminPage(0)}} aria-label="Filter genre-index"><option value="needs-review">Aandacht nodig</option><option value="all">Alle nummers</option><option value="missing">Nog niet geïndexeerd</option><option value="unknown">Geen bruikbaar genre</option><option value="errors">Technische fouten</option><option value="no-match">Geen MusicBrainz-match</option><option value="low-score">Matchscore lager dan 100</option><option value="musicbrainz">MusicBrainz-matches</option><option value="theaudiodb">TheAudioDB-fallback</option><option value="wikipedia">Wikipedia-fallback</option><option value="curated">Bestaande indeling</option><option value="manual">Handmatig aangepast</option></select></div>
     {genreEditTrack && <div className="genre-edit-form genre-edit-form-expanded"><div className="genre-edit-heading"><strong>{genreEditTrack.title}</strong><small>{genreEditTrack.artist} · selecteer maximaal vier genres</small></div><label className="genre-choice-search"><span>Filter genrekeuzes</span><input value={genreChoiceQuery} onChange={e=>setGenreChoiceQuery(e.target.value)} placeholder="Bijv. rock, soul, elektronisch…"/></label><div className="genre-choice-groups">{CANONICAL_GENRE_GROUPS.map(group=>{
       const choices=group.genres.filter(genre=>!genreChoiceQuery.trim() || genre.toLocaleLowerCase('nl-NL').includes(genreChoiceQuery.trim().toLocaleLowerCase('nl-NL')))
       if(!choices.length) return null
@@ -1779,7 +1795,7 @@ function Artwork({title,artist}:{title:string;artist:string}) {
     const norm=(v:string)=>v.toLocaleLowerCase('nl-NL').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,'and').replace(/[^a-z0-9]/g,'')
     const titleKey=norm(title), artistKey=norm(artist)
     const legacyKey=`top2000-art-${title}-${artist}`
-    const cacheKey=`top2000-art-v3-${title}-${artist}`
+    const cacheKey=`top2000-art-v4-${title}-${artist}`
     const matchScore=(candidateTitle:string,candidateArtist:string)=>{
       const t=norm(candidateTitle), a=norm(candidateArtist)
       if(!t||!a) return 0
@@ -1805,7 +1821,7 @@ function Artwork({title,artist}:{title:string;artist:string}) {
       const cached=window.localStorage.getItem(cacheKey)
       if(cached!==null){if(active)setUrl(cached);return}
       // Een centrale negatieve match voorkomt nieuwe zoekacties bij elk bezoek.
-      if(knownCover.known)return
+      // A central negative result only means the earlier providers failed; still try the new Wikipedia fallback.
       let art=''
       try {
         const response=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(`${title} ${artist}`)}&entity=song&limit=18`)
@@ -1837,6 +1853,14 @@ function Artwork({title,artist}:{title:string;artist:string}) {
             if(release){const cover=await fetch(`https://coverartarchive.org/release/${release}`);if(cover.ok){const coverData=await cover.json();art=coverData.images?.find((x:any)=>x.front)?.thumbnails?.large||coverData.images?.[0]?.thumbnails?.large||''}}
           }
         } catch { /* optionele derde bron */ }
+      }
+      // Wikipedia is the final fallback, and only an explicit cover/image field
+      // from a song, single or album infobox is accepted (never a generic artist photo).
+      if(!art) {
+        try {
+          const response=await fetch(`/api/wikipedia-cover?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}`)
+          if(response.ok){const data=await response.json();art=typeof data.imageUrl==='string'?data.imageUrl:''}
+        } catch { /* geen hoes beschikbaar; placeholder blijft staan */ }
       }
       window.localStorage.setItem(cacheKey,art)
       if(active)setUrl(art)

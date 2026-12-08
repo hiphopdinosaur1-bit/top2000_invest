@@ -26,6 +26,9 @@ const questionAdminSource = await readText('../src/components/QuestionBankAdmin.
 const guideSource = await readText('../src/components/GuideModal.tsx')
 const appSource = await readText('../src/App.tsx')
 const artworkSource = await readText('../src/lib/albumCovers.ts')
+const wikipediaGenresApi = await readText('../api/wikipedia-genres.ts')
+const wikipediaCoverApi = await readText('../api/wikipedia-cover.ts')
+const musicNewsApi = await readText('../api/music-news.ts')
 const wildcardPanel = await readText('../src/components/WildcardPanel.tsx')
 const wildcardReviewAdmin = await readText('../src/components/WildcardReviewAdmin.tsx')
 const wildcardScoringSource = await readText('../src/lib/wildcards.ts')
@@ -34,7 +37,7 @@ const gameLibrarySource = await readText('../src/lib/game.ts')
 const tsModule = await import('typescript')
 const typescript = tsModule.default ?? tsModule
 
-assert.equal(packageJson.version, '21.2.0', 'Projectversie moet 21.2.0 zijn')
+assert.equal(packageJson.version, '21.3.0', 'Projectversie moet 21.3.0 zijn')
 assert.equal(historical.years.length, 27, 'Historische bron moet 27 jaargangen bevatten')
 assert.ok(historical.rows.length >= 4000, 'Historische bron lijkt onvolledig')
 assert.ok(historical.rows.every(row => Array.isArray(row[3]) && row[3].length === historical.years.length), 'Elke historische rij moet voor ieder jaar een rangveld hebben')
@@ -52,6 +55,9 @@ assert.ok(!forecastPanel.includes('Trends bijwerken') && !forecastPanel.includes
 assert.ok(forecastPanel.includes('forecast-portfolio-total') && forecastPanel.includes('forecast-chart-primary') && forecastPanel.includes('forecast-chart-momentum'), 'Prognose moet de portfoliototaalwaarde, centrale grafiek en geïntegreerd momentum tonen')
 assert.ok(forecastPanel.includes('forecast-method-details') && !forecastPanel.includes('forecast-section-tabs'), 'Technische uitleg moet uitklapbaar zijn; afzonderlijke prognosetabs mogen niet terugkeren')
 assert.ok(albumCovers.includes('/album-covers/manifest.json') && albumCovers.includes('findCachedAlbumCover'), 'Centrale albumhoesindex ontbreekt')
+assert.ok(appSource.includes('/api/wikipedia-cover') && wikipediaCoverApi.includes('Infobox') && wikipediaCoverApi.includes('cover_art'), 'Wikipedia-albumhoesfallback moet alleen expliciete albumhoesvelden accepteren')
+assert.ok(appSource.includes('/api/wikipedia-genres') && wikipediaGenresApi.includes('extractGenreField') && genreIndexSource.includes("'wikipedia'"), 'Wikipedia-genre fallback ontbreekt')
+assert.ok(forecastPanel.includes('/api/music-news') && forecastPanel.includes('forecast-news-panel') && musicNewsApi.includes("timespan: '14d'"), 'Actuele nieuwscontext in de prognose ontbreekt')
 assert.equal(coverIds.tracks.length, 1901, 'Verwacht 1.901 vooraf gekoppelde MusicBrainz-opname-ID’s')
 assert.equal(coverIds.unmatched.length, 99, 'Verwacht 99 nummers zonder vooraf gekoppelde opname-ID')
 assert.equal(new Set([...coverIds.tracks, ...coverIds.unmatched].map(track => track.rank)).size, 2000, 'Albumhoesidentifier-export moet alle 2.000 unieke posities bevatten')
@@ -219,7 +225,7 @@ for (const [name, metric] of Object.entries({ baseline: backtest.baseline, recen
 }
 
 
-for (const [label, source, jsx] of [['trend core', trendCore, false], ['trend cron endpoint', trendCron, false], ['trend admin endpoint', trendApi, false], ['seizoensberekening', seasonsSource, false], ['App', appSource, true], ['wildcardinvoer', wildcardPanel, true], ['wildcardcontrole', wildcardReviewAdmin, true], ['wildcardscore', wildcardScoringSource, false], ['prognosedashboard', forecastPanel, true], ['vragenbankbeheer', questionAdminSource, true], ['albumhoesindex', artworkSource, false], ['handelslogica', gameLibrarySource, false]]) {
+for (const [label, source, jsx] of [['trend core', trendCore, false], ['trend cron endpoint', trendCron, false], ['trend admin endpoint', trendApi, false], ['seizoensberekening', seasonsSource, false], ['App', appSource, true], ['wildcardinvoer', wildcardPanel, true], ['wildcardcontrole', wildcardReviewAdmin, true], ['wildcardscore', wildcardScoringSource, false], ['prognosedashboard', forecastPanel, true], ['vragenbankbeheer', questionAdminSource, true], ['albumhoesindex', artworkSource, false], ['Wikipedia-genres API', wikipediaGenresApi, false], ['Wikipedia-cover API', wikipediaCoverApi, false], ['muzieknieuws API', musicNewsApi, false], ['handelslogica', gameLibrarySource, false]]) {
   const result = typescript.transpileModule(source, { compilerOptions: { target: typescript.ScriptTarget.ES2022, module: typescript.ModuleKind.ESNext, strict: true, ...(jsx ? { jsx: typescript.JsxEmit.ReactJSX } : {}) }, reportDiagnostics: true })
   const errors = (result.diagnostics || []).filter(diagnostic => diagnostic.category === typescript.DiagnosticCategory.Error)
   assert.equal(errors.length, 0, `${label}: TypeScript-syntaxisfout: ${errors.map(e => typescript.flattenDiagnosticMessageText(e.messageText, '\n')).join('; ')}`)

@@ -1,4 +1,4 @@
-export type GenreSource = 'musicbrainz' | 'theaudiodb' | 'curated' | 'unknown'
+export type GenreSource = 'musicbrainz' | 'theaudiodb' | 'wikipedia' | 'curated' | 'unknown'
 export type GenreStatus = 'indexed' | 'no-match' | 'error' | 'manual'
 
 export type MusicBrainzTag = { name: string; count: number }
@@ -12,9 +12,11 @@ export type TrackGenreEntry = {
   manualGenres?: string[]
   rawTags: MusicBrainzTag[]
   theAudioDbTags?: MusicBrainzTag[]
+  wikipediaTags?: MusicBrainzTag[]
   musicBrainzError?: string
   theAudioDbId?: string
   theAudioDbError?: string
+  wikipediaError?: string
   source: GenreSource
   status: GenreStatus
   musicbrainzId?: string
@@ -30,7 +32,7 @@ export type GenreQueueTrack = { key: string; identity: string; title: string; ar
 
 /**
  * The choices shown to administrators are deliberately controlled. MusicBrainz tags,
- * TheAudioDB tags and manual corrections are always mapped to one of these values; users cannot
+ * TheAudioDB tags, Wikipedia infobox genres and manual corrections are always mapped to one of these values; users cannot
  * accidentally create dozens of spelling variants.
  */
 export const CANONICAL_GENRE_GROUPS: Array<{ label: string; genres: string[] }> = [
@@ -142,7 +144,7 @@ const GENRE_ALIASES: Record<string, string> = {
   'post punk revival': 'post-punk', 'post britpop': 'post-britpop', 'post grunge': 'post-grunge', 'southern rock': 'southern rock',
   'heartland rock': 'heartland rock', 'roots rock': 'roots rock', 'college rock': 'college rock', 'swamp rock': 'swamp rock',
   'boogie rock': 'boogie rock', 'space rock': 'space rock', 'acoustic rock': 'acoustic rock', 'dance rock': 'dance-rock',
-  'rock': 'rock', 'britpop': 'britpop', 'heavy metal': 'heavy metal', 'metal': 'metal',
+  'rock': 'rock', 'rock music': 'rock', 'pop music': 'pop', 'heavy metal music': 'heavy metal', 'alternative rock music': 'alternative rock', 'britpop': 'britpop', 'heavy metal': 'heavy metal', 'metal': 'metal',
   'thrash metal': 'thrash metal', 'nu metal': 'nu metal', 'alternative metal': 'alternative metal', 'power metal': 'power metal',
   'symphonic metal': 'symphonic metal', 'death metal': 'death metal', 'black metal': 'black metal', 'industrial metal': 'industrial metal',
   'metalcore': 'metalcore', 'glam metal': 'glam metal', 'pop': 'pop', 'pop music': 'pop',

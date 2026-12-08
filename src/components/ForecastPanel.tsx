@@ -9,6 +9,8 @@ import { forecastTrack, formatTrendDirection, getEditionYear, getForecastBacktes
 type TrendSource = { name: string; available: boolean; chartCount: number; matchedTracks: number; error: string | null; stale?: boolean }
 type TrendRow = { rank: number; title: string; artist: string; appleRank: number | null; deezerRank: number | null; googleTrend: boolean; googleTerms: string[]; googleTraffic: string | null; score: number | null; sourceCount: number; previousScore?: number | null; deltaScore?: number | null }
 type TrendSnapshot = { editionId: string; generatedAt: number; model: string; availableSources: number; sources: { apple: TrendSource; deezer: TrendSource; google: TrendSource }; rows: TrendRow[]; previousGeneratedAt?: number | null }
+type NewsArticle = { title: string; url: string; domain: string; language: string; seenAt: number | null; sourceCountry: string; category: string }
+type MusicNews = { artist: string; queriedAt: number; windowDays: number; source: string; articles: NewsArticle[] }
 type Props = { holdings: Holding[]; tracks: Track[]; activeEdition: string; activeEditionId: string; cash?: number }
 type ForecastChartPoint = { year: string; actual?: number; allTime?: number; recent?: number }
 const number = (value: number | null) => value === null ? '—' : `#${Math.round(value).toLocaleString('nl-NL')}`
@@ -20,6 +22,9 @@ export default function ForecastPanel({ holdings, tracks, activeEdition, activeE
   const [search, setSearch] = useState('')
   const [trendSnapshot, setTrendSnapshot] = useState<TrendSnapshot | null>(null)
   const [trendError, setTrendError] = useState('')
+  const [musicNews, setMusicNews] = useState<MusicNews | null>(null)
+  const [musicNewsError, setMusicNewsError] = useState('')
+  const [musicNewsLoading, setMusicNewsLoading] = useState(false)
   const [showMethod, setShowMethod] = useState(false)
   const backtest = useMemo(() => getForecastBacktest(), [])
   const currentEditionKey = editionKey(activeEditionId, activeEdition)
@@ -70,6 +75,39 @@ export default function ForecastPanel({ holdings, tracks, activeEdition, activeE
       setTrendError('')
     }, () => setTrendError('Trendgegevens konden niet live uit de database worden geladen.'))
   }, [currentEditionKey])
+  useEffect(() => {
+    if (!selectedTrack?.artist) { setMusicNews(null); return }
+    let active = true
+    setMusicNews(null)
+    setMusicNewsLoading(true)
+    setMusicNewsError('')
+    const cacheKey = `top2000-news-v1-${selectedTrack.artist.toLocaleLowerCase('nl-NL')}`
+    const load = async () => {
+      try {
+        let cached: string | null = null
+        try { cached = window.localStorage.getItem(cacheKey) } catch { /* browseropslag kan uitgeschakeld zijn */ }
+        if (cached) {
+          const parsed = JSON.parse(cached) as MusicNews
+          if (Date.now() - parsed.queriedAt < 15 * 60 * 1000) {
+            if (active) { setMusicNews(parsed); setMusicNewsLoading(false) }
+            return
+          }
+        }
+        const response = await fetch(`/api/music-news?artist=${encodeURIComponent(selectedTrack.artist)}`)
+        const body = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(String(body.error || `Nieuws ophalen gaf HTTP ${response.status}.`))
+        if (active) {
+          const result = body as MusicNews
+          setMusicNews(result)
+          try { window.localStorage.setItem(cacheKey, JSON.stringify(result)) } catch { /* nieuws blijft beschikbaar zonder browsercache */ }
+        }
+      } catch (error) {
+        if (active) setMusicNewsError(error instanceof Error ? error.message : 'Nieuws ophalen is mislukt.')
+      } finally { if (active) setMusicNewsLoading(false) }
+    }
+    void load()
+    return () => { active = false }
+  }, [selectedTrack?.artist])
   const trendLabel = (row: TrendRow | null) => {
     if (trendSnapshot && !isNewTrendModel) return 'Oudere scoreformule · niet vergelijkbaar'
     if (!row || row.score === null) return 'Niet gevonden in de beschikbare muziekcharts'
@@ -89,6 +127,7 @@ export default function ForecastPanel({ holdings, tracks, activeEdition, activeE
         {chartData.length >= 2 ? <div className="forecast-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={chartData} margin={{top:8,right:18,left:2,bottom:3}}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.08)"/><XAxis dataKey="year" tick={{fill:'#aaa5b1',fontSize:10}}/><YAxis reversed domain={[1,2000]} tick={{fill:'#aaa5b1',fontSize:10}} width={42}/><Tooltip formatter={(value) => typeof value === 'number' ? `#${Math.round(value)}` : '—'} labelFormatter={label => `Jaar ${String(label)}`}/><Legend/><Line name="Werkelijke positie" type="monotone" dataKey="actual" stroke="#e7e0e9" strokeWidth={2} dot={{r:2}} connectNulls={false}/><Line name="Langetermijntrend" type="monotone" dataKey="allTime" stroke="#e65c68" strokeWidth={2} strokeDasharray="5 4" dot={{r:4}} connectNulls={false}/><Line name="Recente trend" type="monotone" dataKey="recent" stroke="#75c6a6" strokeWidth={2} strokeDasharray="3 4" dot={{r:4}} connectNulls={false}/></LineChart></ResponsiveContainer></div> : <div className="chart-empty">Er zijn nog onvoldoende historische noteringen om een trendgrafiek te tonen.</div>}
         <div className="forecast-chart-insights"><article><small>Langetermijnverwachting</small><strong>{number(selectedForecast.allTime.rank)}</strong><span>{formatTrendDirection(selectedForecast.allTime.direction)} · {selectedForecast.allTime.observations} noteringen</span></article><article><small>Recente verwachting</small><strong>{number(selectedForecast.recent.rank)}</strong><span>{formatTrendDirection(selectedForecast.recent.direction)} · {selectedForecast.recent.observations} noteringen</span></article><article><small>Historische piek</small><strong>{number(selectedForecast.peakRank)}</strong><span>{Math.round(selectedForecast.recentPresence * 100)}% aanwezig in de laatste vijf jaren</span></article></div>
         <div className="forecast-chart-momentum"><div><span className="eyebrow"><Activity size={12}/> ACTUELE MUZIEKDATA</span><strong>{!isNewTrendModel || selectedTrend?.score == null ? 'Nog geen betrouwbare chartscore' : `${selectedTrend.score}/100 · ${trendLabel(selectedTrend)}`}</strong><small>{selectedTrend?.appleRank ? `Apple Music #${selectedTrend.appleRank}` : 'Apple Music: geen match'} · {selectedTrend?.deezerRank ? `Deezer #${selectedTrend.deezerRank}` : 'Deezer: geen match'} · {selectedTrend?.googleTrend ? `Google Trends: ${selectedTrend.googleTraffic || 'contextmatch'}` : 'Geen Google Trends-contextmatch'}</small></div><span className="forecast-trend-source-count">{trendSnapshot ? `${trendMatchedCount} / ${tracks.length} nummers in Apple Music of Deezer` : 'Trendmeting nog niet beschikbaar'}</span></div>
+        <section className="forecast-news-panel"><div className="forecast-news-heading"><div><span className="eyebrow">ACTUEEL ARTIESTENNIEUWS</span><strong>Wat speelt er rond {selectedTrack.artist}?</strong><small>Nieuws uit de afgelopen 14 dagen · bron: GDELT</small></div><span className="forecast-news-updated">{musicNewsLoading ? 'Zoeken…' : musicNews ? `Gezocht ${new Date(musicNews.queriedAt).toLocaleString('nl-NL')}` : 'Nog niet beschikbaar'}</span></div>{musicNewsError ? <p className="forecast-news-empty">{musicNewsError}</p> : musicNews?.articles.length ? <ul className="forecast-news-list">{musicNews.articles.map((article,index)=><li key={`${article.url}-${index}`}><a href={article.url} target="_blank" rel="noreferrer"><strong>{article.title}</strong><span>{article.category} · {article.domain}{article.seenAt ? ` · gezien ${new Date(article.seenAt).toLocaleDateString('nl-NL')}` : ''}</span></a></li>)}</ul> : <p className="forecast-news-empty">{musicNewsLoading ? 'Zoekt naar recente berichten…' : 'Geen relevante nieuwsberichten gevonden in de afgelopen 14 dagen.'}</p>}<small className="chart-disclaimer">Nieuws wordt als afzonderlijk contextsignaal getoond en verandert de historische koersprognose of portefeuillebewerking niet automatisch. Een gebeurtenis kan invloed hebben, maar de richting en omvang zijn niet betrouwbaar af te leiden uit één nieuwsbericht.</small></section>
         <small className="chart-disclaimer">Bron historische lijn: {selectedForecast.source}. Prognoses gebruiken alleen noteringen tot en met {selectedForecast.currentYear}. Actuele chartdata is een aanvullende momentopname en geen directe voorspelling van de Top 2000.</small>
       </div>
     </> : <div className="chart-empty">Selecteer een nummer om de historische koers te bekijken.</div>}
