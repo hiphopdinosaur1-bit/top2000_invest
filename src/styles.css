@@ -1654,10 +1654,10 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
   .community-chat-launcher {
     left: 8px;
     bottom: 62px;
-    width: 116px;
-    min-height: 144px;
-    height: 144px;
-    padding: 18px 12px;
+    width: 96px;
+    min-height: 120px;
+    height: 120px;
+    padding: 14px 10px;
     gap: 8px;
     justify-content: center;
     align-items: center;
@@ -1681,8 +1681,8 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
     border-color: rgba(255,255,255,.3);
   }
   .community-chat-launcher > img {
-    width: 80px;
-    height: 60px;
+    width: 66px;
+    height: 50px;
     flex: 0 0 auto;
     transition: width .28s ease, height .28s ease;
   }
@@ -1705,8 +1705,8 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
   }
   .community-chat-status-dot {
     position: absolute;
-    right: 12px;
-    bottom: 12px;
+    right: 10px;
+    bottom: 10px;
     width: 10px;
     height: 10px;
   }
