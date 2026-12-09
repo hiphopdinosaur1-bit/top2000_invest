@@ -1,7 +1,7 @@
 {
   "id": "/",
   "name": "Top 2000 Beleggingsspel",
-  "short_name": "Top 2000",
+  "short_name": "Top 2000 Beleggingsspel",
   "description": "Bouw je eigen muziekportfolio in het Top 2000 Beleggingsspel.",
   "start_url": "/?source=pwa",
   "scope": "/",

@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, CircleHelp, MoveVertical, X } from 'lucide-react
 import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 
-export type GuideTab = 'overview' | 'market' | 'collection' | 'forecast' | 'wildcard' | 'badges' | 'players' | 'history' | 'final'
+export type GuideTab = 'overview' | 'market' | 'collection' | 'forecast' | 'wildcard' | 'badges' | 'players' | 'history' | 'app' | 'final'
 
 type Props = {
   step: number
@@ -69,6 +69,12 @@ const pages: Array<{
     tryTitle: 'Bekijk je logboek', tryText: 'Open Mijn transacties en controleer of je eerdere aankopen en verkopen herkenbaar zijn.'
   }  ,
   {
+    tab: 'app', eyebrow: 'EXTRA · SPELEN ALS APP', visual: 'app', title: 'Zet het spel op je beginscherm.',
+    intro: 'Je kunt het Top 2000 Beleggingsspel installeren als app. Daarna open je het rechtstreeks vanaf het beginscherm van je telefoon. Je account en spelgegevens blijven hetzelfde.',
+    bullets: ['Android: open de website in Chrome. Gebruik de installatieknop als die verschijnt, of open het browsermenu en kies ‘App installeren’ of ‘Toevoegen aan startscherm’.', 'iPhone en iPad: open de website in Safari, tik op Delen en kies ‘Zet op beginscherm’. Bevestig met ‘Voeg toe’.', 'De installatie moet je zelf bevestigen. Een website kan niet ongemerkt een app-icoon op je telefoon plaatsen.', 'Je kunt de website ook gewoon in je browser blijven gebruiken. Installeren is optioneel.'],
+    tryTitle: 'Waar vind je de installatie-uitleg terug?', tryText: 'Open het hamburgermenu rechtsboven en kies ‘App installeren’. Daar staan de stappen voor Android en iPhone/iPad.'
+  },
+  {
     tab: 'final', eyebrow: 'DIT WAS DE RONDLEIDING', visual: 'quiz', title: 'Blijf erbij: er komt meer aan.',
     intro: 'Je kent nu de belangrijkste onderdelen van het spel. Je kunt vanaf hier zelfstandig verder.',
     bullets: [], tryTitle: '', tryText: ''
@@ -84,6 +90,7 @@ const focusSelectors: Record<GuideTab, string> = {
   badges: '.badges-panel',
   players: '.players-panel',
   history: '.players-panel',
+  app: '',
   final: ''
 }
 
