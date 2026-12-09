@@ -1736,3 +1736,106 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 }
 
 .pwa-help-backdrop{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:18px;background:#050509d9;backdrop-filter:blur(8px)}.pwa-help-modal{width:min(520px,100%);max-height:min(86vh,760px);overflow:auto;padding:22px;border:1px solid var(--line);box-shadow:0 24px 80px #000b}.pwa-help-modal .panel-heading{align-items:flex-start}.pwa-help-modal h2{margin:5px 0 0}.pwa-help-modal .panel-subsection{margin-top:16px}.pwa-help-modal .primary-button{margin-top:12px}
+
+/* Community chat: restrained motion and a non-intrusive new-message affordance. */
+.community-chat-popup{animation:community-chat-popup-in .2s ease-out both}
+.community-chat-message{animation:community-chat-message-in .18s ease-out both}
+.community-chat-new-messages{position:sticky;bottom:8px;align-self:center;z-index:2;margin:4px 0;padding:7px 13px;border:1px solid rgba(143,197,255,.35);border-radius:999px;background:#202d40;color:#d9ecff;font-size:11px;font-weight:700;box-shadow:0 4px 16px #0007;cursor:pointer}
+.community-chat-new-messages:hover{background:#2a3c55}
+@keyframes community-chat-popup-in{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes community-chat-message-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.community-chat-popup,.community-chat-message{animation:none!important}.community-chat-launcher{transition:none!important}}
+
+/* v21.7.29 — restrained app-wide interaction polish */
+:root {
+  --motion-fast: 140ms;
+  --motion-ui: 210ms;
+  --motion-ease: cubic-bezier(.2,.75,.25,1);
+}
+
+/* Consistent, lightweight feedback for interactive controls. */
+button,
+.icon-button,
+a,
+input,
+select,
+textarea {
+  transition:
+    color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease,
+    opacity var(--motion-fast) ease,
+    transform var(--motion-fast) var(--motion-ease);
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(255, 105, 112, .82);
+  outline-offset: 3px;
+}
+button:active:not(:disabled) {
+  transform: translateY(1px) scale(.985);
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* Panels and cards respond only on devices that actually have hover. */
+@media (hover: hover) and (pointer: fine) {
+  .stat-card,
+  .panel,
+  .setup-card,
+  .login-card,
+  .account-chip,
+  .track-row {
+    transition:
+      border-color var(--motion-ui) ease,
+      box-shadow var(--motion-ui) ease,
+      background-color var(--motion-ui) ease,
+      transform var(--motion-ui) var(--motion-ease);
+  }
+  .stat-card:hover,
+  .panel:hover {
+    border-color: rgba(255,255,255,.14);
+  }
+  .stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 9px 24px rgba(0,0,0,.14);
+  }
+  .track-row:hover {
+    background: rgba(255,255,255,.025);
+  }
+  .icon-button:hover {
+    background: rgba(255,255,255,.055);
+    transform: translateY(-1px);
+  }
+}
+
+/* A short entrance cue; no looping or layout-affecting animation. */
+.dashboard {
+  animation: app-content-enter 240ms var(--motion-ease) both;
+}
+@keyframes app-content-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Keep interactive feedback subtle on touch screens and honor accessibility settings. */
+@media (hover: none) {
+  button:active:not(:disabled) {
+    filter: brightness(1.08);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

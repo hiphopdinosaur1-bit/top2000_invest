@@ -22,12 +22,16 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
   const [loadingOlder,setLoadingOlder] = useState(false)
   const [hasMore,setHasMore] = useState(false)
   const [error,setError] = useState('')
+  const [newMessageCount,setNewMessageCount] = useState(0)
   const bottomRef = useRef<HTMLDivElement>(null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
   const lastTypingWrite = useRef(0)
   const olderCursor = useRef<QueryDocumentSnapshot<DocumentData>|null>(null)
   const initialPageLoaded = useRef(false)
   const loadedPhotoIds = useRef(new Set<string>())
+  const logRef = useRef<HTMLDivElement>(null)
+  const shouldAutoScroll = useRef(true)
+  const previousLatestId = useRef('')
 
   useEffect(()=>{
     if(!db || open) return
@@ -114,7 +118,43 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
       }).catch(()=>setPhotos(previous=>({...previous,[senderId]:null})))
     }
   },[db,open,senderIds])
-  useEffect(()=>{if(open)bottomRef.current?.scrollIntoView({behavior:'smooth',block:'end'})},[latest?.id,open])
+  useEffect(()=>{
+    if(!open || !latest?.id)return
+    if(!previousLatestId.current){
+      previousLatestId.current=latest.id
+      if(shouldAutoScroll.current)bottomRef.current?.scrollIntoView({behavior:'auto',block:'end'})
+      return
+    }
+    if(previousLatestId.current===latest.id)return
+    previousLatestId.current=latest.id
+    if(shouldAutoScroll.current){
+      bottomRef.current?.scrollIntoView({behavior:'smooth',block:'end'})
+      setNewMessageCount(0)
+    }else{
+      setNewMessageCount(count=>count+1)
+    }
+  },[latest?.id,open])
+
+  useEffect(()=>{
+    if(open && chatReady && shouldAutoScroll.current){
+      bottomRef.current?.scrollIntoView({behavior:'auto',block:'end'})
+      if(latest?.id)previousLatestId.current=latest.id
+    }
+  },[chatReady,open])
+
+  function handleChatScroll(){
+    const el=logRef.current
+    if(!el)return
+    const atBottom=el.scrollHeight-el.scrollTop-el.clientHeight<72
+    shouldAutoScroll.current=atBottom
+    if(atBottom)setNewMessageCount(0)
+  }
+
+  function jumpToLatest(){
+    shouldAutoScroll.current=true
+    setNewMessageCount(0)
+    bottomRef.current?.scrollIntoView({behavior:'smooth',block:'end'})
+  }
 
 
   async function loadOlderMessages(){
@@ -133,6 +173,9 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
 
   function openChat(){
     setChatReady(false)
+    shouldAutoScroll.current=true
+    previousLatestId.current=''
+    setNewMessageCount(0)
     setOpen(true)
     setError('')
   }
@@ -143,6 +186,8 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
     try{
       await addDoc(collection(db,'communityChatMessages'),{uid,displayName:displayName.slice(0,24),text:text.slice(0,500),isImportant:isAdmin&&importantDraft,createdAt:serverTimestamp()})
       setDraft('');setImportantDraft(false)
+      shouldAutoScroll.current=true
+      setNewMessageCount(0)
       await deleteDoc(doc(db,'communityChatTyping',uid)).catch(()=>undefined)
     }catch(e){setError(e instanceof Error?e.message:'Bericht verzenden is mislukt.')}
     finally{setSending(false)}
@@ -199,10 +244,10 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
     </button>
     {open&&<section className="community-chat-popup" role="dialog" aria-label="Top 2000 Café groepschat">
       <header className="community-chat-header"><div className="community-chat-header-brand"><img src="/top2000-logo.png" alt=""/><span><strong>Top 2000 Café</strong><small>Gezamenlijke communitychat</small></span></div><button className="icon-button" onClick={()=>setOpen(false)} aria-label="Chat sluiten"><X size={18}/></button></header>
-      <div className="community-chat-log">{hasMore&&<button className="community-chat-load-older" onClick={()=>void loadOlderMessages()} disabled={loadingOlder}>{loadingOlder?'Oudere berichten laden…':'Laad oudere berichten'}</button>}{loading?<p className="muted">Berichten laden…</p>:messages.length?messages.map(m=><article key={m.id} className={`community-chat-message ${m.uid===uid?'own':''} ${m.isImportant?'is-important':''}`}>
+      <div className="community-chat-log" ref={logRef} onScroll={handleChatScroll}>{hasMore&&<button className="community-chat-load-older" onClick={()=>void loadOlderMessages()} disabled={loadingOlder}>{loadingOlder?'Oudere berichten laden…':'Laad oudere berichten'}</button>}{loading?<p className="muted">Berichten laden…</p>:messages.length?messages.map(m=><article key={m.id} className={`community-chat-message ${m.uid===uid?'own':''} ${m.isImportant?'is-important':''}`}>
         {photos[m.uid]?<img className="community-chat-avatar" src={photos[m.uid] as string} alt={`Profielfoto van ${m.displayName}`}/>:<span className="community-chat-avatar community-chat-avatar-fallback">{m.displayName.slice(0,1).toUpperCase()}</span>}
         <div className="community-chat-message-content"><div className="community-chat-message-meta"><strong>{m.displayName}</strong><small>{m.createdAt?.toMillis?new Date(m.createdAt.toMillis()).toLocaleString('nl-NL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Zojuist'}</small>{isAdmin&&<button className="text-action danger-text-action" title="Verwijder bericht" onClick={()=>void deleteDoc(doc(db!,'communityChatMessages',m.id)).catch(e=>setError(e.message))}><Trash2 size={12}/></button>}</div>{m.isImportant&&<span className="community-chat-important-label"><AlertCircle size={11}/> BELANGRIJKE MEDEDELING</span>}<p>{renderFormattedText(m.text)}</p></div>
-      </article>):<div className="chart-empty">Welkom in het Top 2000 Café. Plaats het eerste bericht!</div>}<div ref={bottomRef}/></div>
+      </article>):<div className="chart-empty">Welkom in het Top 2000 Café. Plaats het eerste bericht!</div>}<div ref={bottomRef}/>{newMessageCount>0&&<button type="button" className="community-chat-new-messages" onClick={jumpToLatest}>{newMessageCount===1?'Nieuw bericht ↓':`${newMessageCount} nieuwe berichten ↓`}</button>}</div>
       <div className="community-chat-typing">{typing.map(x=>x.displayName).join(', ')}{typing.length===1?' typt…':typing.length>1?' typen…':''}</div>
       {isAdmin&&<label className="community-chat-important-toggle"><input type="checkbox" checked={importantDraft} onChange={e=>setImportantDraft(e.target.checked)}/><span className={importantDraft?'active':''}/><strong>Belangrijke mededeling</strong></label>}
       <div className="community-chat-format-toolbar" aria-label="Tekstopmaak">
