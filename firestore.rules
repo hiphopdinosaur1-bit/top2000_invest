@@ -287,6 +287,15 @@ service cloud.firestore {
       allow delete: if isAdmin();
       allow update: if false;
     }
+    // Persoonlijke leesstatus voor belangrijke communitymededelingen.
+    match /communityChatReadStatus/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['lastReadImportantId','updatedAt'])
+        && request.resource.data.lastReadImportantId is string
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
     match /communityChatTyping/{uid} {
       allow read: if signedIn();
       allow create, update: if signedIn() && request.auth.uid == uid

@@ -10,6 +10,9 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
   const [open,setOpen] = useState(false)
   const [messages,setMessages] = useState<ChatMessage[]>([])
   const [latest,setLatest] = useState<ChatMessage|null>(null)
+  const [latestImportant,setLatestImportant] = useState<ChatMessage|null>(null)
+  const [lastReadImportantId,setLastReadImportantId] = useState('')
+  const [chatReady,setChatReady] = useState(false)
   const [photos,setPhotos] = useState<Record<string,string|null>>({})
   const [typing,setTyping] = useState<TypingStatus[]>([])
   const [draft,setDraft] = useState('')
@@ -36,9 +39,32 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
     },e=>setError(e.message))
   },[db,open])
 
+  // De belangrijkste mededeling en de persoonlijke leesstatus worden apart gevolgd.
+  useEffect(()=>{
+    if(!db || !uid) return
+    const importantQuery=query(collection(db,'communityChatMessages'),where('isImportant','==',true),orderBy('createdAt','desc'),limit(1))
+    const unsubImportant=onSnapshot(importantQuery,snap=>{
+      const item=snap.docs[0]
+      setLatestImportant(item?({id:item.id,...item.data()} as ChatMessage):null)
+    },e=>setError(e.message))
+    const unsubRead=onSnapshot(doc(db,'communityChatReadStatus',uid),snap=>{
+      setLastReadImportantId(snap.exists()&&typeof snap.data().lastReadImportantId==='string'?snap.data().lastReadImportantId:'')
+    },e=>setError(e.message))
+    return ()=>{unsubImportant();unsubRead()}
+  },[db,uid])
+
+  // Een mededeling wordt pas als gelezen opgeslagen wanneer de chat open is
+  // en de berichten in het chatvenster zijn geladen.
+  useEffect(()=>{
+    if(!db || !uid || !open || loading || !chatReady || !latestImportant?.id || latestImportant.id===lastReadImportantId) return
+    void setDoc(doc(db,'communityChatReadStatus',uid),{lastReadImportantId:latestImportant.id,updatedAt:serverTimestamp()},{merge:true})
+      .catch(e=>setError(e instanceof Error?e.message:'Leesstatus kon niet worden opgeslagen.'))
+  },[db,uid,open,loading,chatReady,latestImportant?.id,lastReadImportantId])
+
   useEffect(()=>{
     if(!db || !open) return
     setLoading(true)
+    setChatReady(false)
     setMessages([])
     setHasMore(false)
     olderCursor.current=null
@@ -60,6 +86,7 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
       setLatest(newest)
       if(newest?.id){setLastSeenId(newest.id);try{localStorage.setItem('top2000-community-chat-last-seen',newest.id)}catch{}}
       setLoading(false)
+      setChatReady(true)
     },e=>{setError(e.message);setLoading(false)})
     const typingQuery=query(collection(db,'communityChatTyping'),where('expiresAt','>',Date.now()))
     const unsubTyping=onSnapshot(typingQuery,snap=>{
@@ -103,6 +130,7 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
   }
 
   function openChat(){
+    setChatReady(false)
     setOpen(true)
     if(latest?.id){setLastSeenId(latest.id);try{localStorage.setItem('top2000-community-chat-last-seen',latest.id)}catch{}}
     setError('')
@@ -164,7 +192,7 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
     }
   }
 
-  const important=Boolean(latest?.isImportant)
+  const important=Boolean(latestImportant?.id && latestImportant.id!==lastReadImportantId && !open)
   const unread=Boolean(latest?.id && latest.id!==lastSeenId && !open)
   return <>
     <button className={`community-chat-launcher ${important?'has-important':''} ${unread?'has-unread':''} ${open?'is-open':''}`} onClick={open?()=>setOpen(false):openChat} aria-label={open?'Top 2000 Café sluiten':'Open Top 2000 Café'} aria-expanded={open}>
