@@ -1161,7 +1161,6 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 .community-chat-launcher-copy small{font-size:10px;color:#aaa5b3;white-space:nowrap}
 .community-chat-status-dot{width:10px;height:10px;flex:none;border-radius:50%;background:#38bdf8;box-shadow:0 0 0 0 rgba(56,189,248,.65);animation:community-chat-pulse 1.8s infinite}
 .community-chat-launcher.has-important .community-chat-status-dot{background:#f59e0b;box-shadow:0 0 0 0 rgba(245,158,11,.7)}
-.community-chat-unread-dot{position:absolute;right:-3px;top:-3px;width:11px;height:11px;border:2px solid #17151e;border-radius:50%;background:#ef4444}
 .community-chat-popup{position:fixed;left:20px;bottom:94px;z-index:86;width:min(390px,calc(100vw - 28px));height:min(570px,calc(100vh - 125px));display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,255,255,.14);border-radius:17px;background:#17151e;color:#f5f2f7;box-shadow:0 20px 70px #000b}
 .community-chat-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.1);background:linear-gradient(120deg,#24212c,#17151e)}
 .community-chat-header-brand{display:flex;align-items:center;gap:10px;min-width:0}
@@ -1203,7 +1202,6 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
   .community-chat-launcher>img{width:32px;height:34px}
   .community-chat-launcher-copy{display:none}
   .community-chat-status-dot{position:absolute;right:5px;bottom:5px;width:8px;height:8px}
-  .community-chat-unread-dot{right:3px;top:3px;width:9px;height:9px}
   .community-chat-popup{left:6px;bottom:calc(76px + env(safe-area-inset-bottom));width:calc(100vw - 12px);height:min(620px,calc(100dvh - 100px - env(safe-area-inset-bottom)));max-height:calc(100dvh - 100px - env(safe-area-inset-bottom));border-radius:16px}
   .community-chat-log{padding:10px;gap:9px}
   .community-chat-message{padding:8px;gap:8px}
@@ -1727,7 +1725,6 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
     top: 50%;
     transform: translateY(-50%);
   }
-  .community-chat-unread-dot { right: 8px; top: 8px; }
 }
 @keyframes community-chat-slide-in {
   from { opacity: 0; transform: translateX(-18px); }

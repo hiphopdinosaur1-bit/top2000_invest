@@ -22,7 +22,6 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
   const [loadingOlder,setLoadingOlder] = useState(false)
   const [hasMore,setHasMore] = useState(false)
   const [error,setError] = useState('')
-  const [lastSeenId,setLastSeenId] = useState(()=>{try{return localStorage.getItem('top2000-community-chat-last-seen')||''}catch{return ''}})
   const bottomRef = useRef<HTMLDivElement>(null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
   const lastTypingWrite = useRef(0)
@@ -56,10 +55,10 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
   // Een mededeling wordt pas als gelezen opgeslagen wanneer de chat open is
   // en de berichten in het chatvenster zijn geladen.
   useEffect(()=>{
-    if(!db || !uid || !open || loading || !chatReady || !latestImportant?.id || latestImportant.id===lastReadImportantId) return
+    if(!db || !uid || !open || loading || !chatReady || !latestImportant?.id || latestImportant.id===lastReadImportantId || !messages.some(message=>message.id===latestImportant.id)) return
     void setDoc(doc(db,'communityChatReadStatus',uid),{lastReadImportantId:latestImportant.id,updatedAt:serverTimestamp()},{merge:true})
       .catch(e=>setError(e instanceof Error?e.message:'Leesstatus kon niet worden opgeslagen.'))
-  },[db,uid,open,loading,chatReady,latestImportant?.id,lastReadImportantId])
+  },[db,uid,open,loading,chatReady,messages,latestImportant?.id,lastReadImportantId])
 
   useEffect(()=>{
     if(!db || !open) return
@@ -84,7 +83,6 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
       })
       const newest=next[next.length-1]||null
       setLatest(newest)
-      if(newest?.id){setLastSeenId(newest.id);try{localStorage.setItem('top2000-community-chat-last-seen',newest.id)}catch{}}
       setLoading(false)
       setChatReady(true)
     },e=>{setError(e.message);setLoading(false)})
@@ -132,7 +130,6 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
   function openChat(){
     setChatReady(false)
     setOpen(true)
-    if(latest?.id){setLastSeenId(latest.id);try{localStorage.setItem('top2000-community-chat-last-seen',latest.id)}catch{}}
     setError('')
   }
   async function sendMessage(){
@@ -141,8 +138,7 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
     setSending(true);setError('')
     try{
       const result=await addDoc(collection(db,'communityChatMessages'),{uid,displayName:displayName.slice(0,24),text:text.slice(0,500),isImportant:isAdmin&&importantDraft,createdAt:serverTimestamp()})
-      setDraft('');setImportantDraft(false);setLastSeenId(result.id)
-      try{localStorage.setItem('top2000-community-chat-last-seen',result.id)}catch{}
+      setDraft('');setImportantDraft(false)
       await deleteDoc(doc(db,'communityChatTyping',uid)).catch(()=>undefined)
     }catch(e){setError(e instanceof Error?e.message:'Bericht verzenden is mislukt.')}
     finally{setSending(false)}
@@ -192,12 +188,10 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
     }
   }
 
-  const important=Boolean(latestImportant?.id && latestImportant.id!==lastReadImportantId && !open)
-  const unread=Boolean(latest?.id && latest.id!==lastSeenId && !open)
+  const important=Boolean(latestImportant?.id && latestImportant.id!==lastReadImportantId)
   return <>
-    <button className={`community-chat-launcher ${important?'has-important':''} ${unread?'has-unread':''} ${open?'is-open':''}`} onClick={open?()=>setOpen(false):openChat} aria-label={open?'Top 2000 Café sluiten':'Open Top 2000 Café'} aria-expanded={open}>
+    <button className={`community-chat-launcher ${important?'has-important':''} ${open?'is-open':''}`} onClick={open?()=>setOpen(false):openChat} aria-label={open?'Top 2000 Café sluiten':'Open Top 2000 Café'} aria-expanded={open}>
       <img src="/top2000-logo.png" alt=""/><span className="community-chat-launcher-copy"><strong>TOP 2000 CAFÉ</strong><small>Live communitychat</small></span><i className="community-chat-status-dot"/>
-      {unread&&<span className="community-chat-unread-dot"/>}
     </button>
     {open&&<section className="community-chat-popup" role="dialog" aria-label="Top 2000 Café groepschat">
       <header className="community-chat-header"><div className="community-chat-header-brand"><img src="/top2000-logo.png" alt=""/><span><strong>Top 2000 Café</strong><small>Gezamenlijke communitychat</small></span></div><button className="icon-button" onClick={()=>setOpen(false)} aria-label="Chat sluiten"><X size={18}/></button></header>
