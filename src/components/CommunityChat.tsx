@@ -137,7 +137,7 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
     if(!db||!text||sending)return
     setSending(true);setError('')
     try{
-      const result=await addDoc(collection(db,'communityChatMessages'),{uid,displayName:displayName.slice(0,24),text:text.slice(0,500),isImportant:isAdmin&&importantDraft,createdAt:serverTimestamp()})
+      await addDoc(collection(db,'communityChatMessages'),{uid,displayName:displayName.slice(0,24),text:text.slice(0,500),isImportant:isAdmin&&importantDraft,createdAt:serverTimestamp()})
       setDraft('');setImportantDraft(false)
       await deleteDoc(doc(db,'communityChatTyping',uid)).catch(()=>undefined)
     }catch(e){setError(e instanceof Error?e.message:'Bericht verzenden is mislukt.')}
