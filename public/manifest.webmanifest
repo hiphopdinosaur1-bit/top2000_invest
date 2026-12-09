@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Top 2000 Beleggingsspel",
-  "short_name": "Top 2000 Beleggingsspel",
-  "description": "Bouw je eigen muziekportfolio in het Top 2000 Beleggingsspel.",
+  "name": "Top2000 Platenbeurs",
+  "short_name": "Top2000 Platenbeurs",
+  "description": "Ontdek, koop en beheer je favoriete Top 2000-nummers bij Top2000 Platenbeurs.",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
