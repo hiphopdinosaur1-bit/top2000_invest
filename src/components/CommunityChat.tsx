@@ -41,10 +41,14 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
   // De belangrijkste mededeling en de persoonlijke leesstatus worden apart gevolgd.
   useEffect(()=>{
     if(!db || !uid) return
-    const importantQuery=query(collection(db,'communityChatMessages'),where('isImportant','==',true),orderBy('createdAt','desc'),limit(1))
+    // Filter only on isImportant. Combining where(isImportant) with orderBy(createdAt)
+    // requires a composite Firestore index that may not exist in existing deployments.
+    // Sort the matching announcements locally so the indicator also works without it.
+    const importantQuery=query(collection(db,'communityChatMessages'),where('isImportant','==',true))
     const unsubImportant=onSnapshot(importantQuery,snap=>{
-      const item=snap.docs[0]
-      setLatestImportant(item?({id:item.id,...item.data()} as ChatMessage):null)
+      const importantMessages=snap.docs.map(item=>({id:item.id,...item.data()} as ChatMessage))
+      importantMessages.sort((a,b)=>(b.createdAt?.toMillis?.()??0)-(a.createdAt?.toMillis?.()??0))
+      setLatestImportant(importantMessages[0]??null)
     },e=>setError(e.message))
     const unsubRead=onSnapshot(doc(db,'communityChatReadStatus',uid),snap=>{
       setLastReadImportantId(snap.exists()&&typeof snap.data().lastReadImportantId==='string'?snap.data().lastReadImportantId:'')
