@@ -1,7 +1,7 @@
 {
   "id": "/",
   "name": "Top2000 Platenbeurs",
-  "short_name": "Top2000 Platenbeurs",
+  "short_name": "Platenbeurs",
   "description": "Ontdek, koop en beheer je favoriete Top 2000-nummers bij Top2000 Platenbeurs.",
   "start_url": "/?source=pwa",
   "scope": "/",
@@ -9,8 +9,23 @@
   "background_color": "#101016",
   "theme_color": "#101016",
   "icons": [
-    { "src": "/icons/app-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/app-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/app-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/icons/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/app-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
