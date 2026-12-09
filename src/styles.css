@@ -1819,8 +1819,10 @@ button:disabled {
   animation: app-content-enter 240ms var(--motion-ease) both;
 }
 @keyframes app-content-enter {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: translateY(0); }
+  /* Do not transform the dashboard: it contains viewport-fixed chat and
+     player elements, and a transform would trap them inside this container. */
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* Keep interactive feedback subtle on touch screens and honor accessibility settings. */
