@@ -225,6 +225,24 @@ service cloud.firestore {
       match /tracks/{trackId} { allow read: if signedIn(); allow write: if isAdmin(); }
       match /trackChunks/{chunkId} { allow read: if signedIn(); allow write: if isAdmin(); }
     }
+    match /appInstallations/{installationId} {
+      allow read: if isAdmin();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'email', 'deviceId', 'deviceLabel', 'platform', 'browser', 'firstSeenAt', 'installConfirmedAt', 'lastSeenAt', 'standalone'])
+        && request.resource.data.keys().hasAll(['uid', 'displayName', 'email', 'deviceId', 'deviceLabel', 'platform', 'browser', 'firstSeenAt', 'lastSeenAt', 'standalone'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.deviceId is string && request.resource.data.deviceId.size() >= 8 && request.resource.data.deviceId.size() <= 100
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 40
+        && request.resource.data.email is string && request.resource.data.email.size() <= 160
+        && request.resource.data.deviceLabel is string && request.resource.data.deviceLabel.size() <= 60
+        && request.resource.data.platform is string && request.resource.data.platform.size() <= 40
+        && request.resource.data.browser is string && request.resource.data.browser.size() <= 40
+        && request.resource.data.firstSeenAt is int && request.resource.data.firstSeenAt > 0
+        && request.resource.data.lastSeenAt is int && request.resource.data.lastSeenAt >= request.resource.data.firstSeenAt
+        && request.resource.data.standalone == true
+        && (!('installConfirmedAt' in request.resource.data) || request.resource.data.installConfirmedAt == null || (request.resource.data.installConfirmedAt is int && request.resource.data.installConfirmedAt > 0));
+      allow delete: if isAdmin();
+    }
     match /linkedinClicks/{uid} {
       allow read: if isAdmin();
       allow create: if isOwner(uid)
