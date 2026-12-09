@@ -1186,8 +1186,13 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
 .community-chat-important-toggle{display:flex;align-items:center;gap:7px;padding:3px 14px;color:#d8d1df;font-size:10px;cursor:pointer}
 .community-chat-important-toggle input{accent-color:#f59e0b}
 .community-chat-important-toggle span{color:#fbbf24}
-.community-chat-compose{display:flex;gap:8px;padding:9px 12px;border-top:1px solid rgba(255,255,255,.09)}
-.community-chat-compose input{flex:1;min-width:0;border:1px solid rgba(255,255,255,.13);border-radius:10px;background:rgba(255,255,255,.06);color:#fff;padding:11px 12px;font-size:12px}
+.community-chat-format-toolbar{display:flex;align-items:center;gap:5px;padding:7px 12px 0;border-top:1px solid rgba(255,255,255,.09)}
+.community-chat-format-toolbar button{width:28px;height:26px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.12);border-radius:6px;background:rgba(255,255,255,.06);color:#ddd7e5;cursor:pointer}
+.community-chat-format-toolbar button:hover{background:rgba(255,255,255,.14)}
+.community-chat-format-toolbar small{margin-left:4px;color:#928b9b;font-size:9px}
+.community-chat-compose{display:flex;gap:8px;padding:7px 12px 9px}
+.community-chat-compose textarea{flex:1;min-width:0;resize:vertical;min-height:44px;max-height:110px;border:1px solid rgba(255,255,255,.13);border-radius:10px;background:rgba(255,255,255,.06);color:#fff;padding:10px 12px;font:inherit;font-size:12px;line-height:1.4}
+.community-chat-message-content a{color:#8fc5ff;text-decoration:underline;overflow-wrap:anywhere}
 .community-chat-compose button{min-width:43px;display:grid;place-items:center}
 .community-chat-footer{padding:0 14px 10px;color:#888391;font-size:9px}
 @keyframes community-chat-pulse{0%{box-shadow:0 0 0 0 currentColor}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
@@ -1204,7 +1209,7 @@ html body .player-dock.player-dock{bottom:calc(10px + env(safe-area-inset-bottom
   .community-chat-message{padding:8px;gap:8px}
   .community-chat-message-content p{font-size:13px;line-height:1.5}
   .community-chat-compose{padding:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
-  .community-chat-compose input{font-size:16px;min-height:42px}
+  .community-chat-compose textarea{font-size:16px;min-height:42px}
   .community-chat-compose button{min-width:44px;min-height:42px}
 }
 

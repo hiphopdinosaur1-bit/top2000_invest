@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, startAfter, where, type DocumentData, type QueryDocumentSnapshot } from 'firebase/firestore'
 import type { Firestore } from 'firebase/firestore'
-import { AlertCircle, Send, Trash2, X } from 'lucide-react'
+import { AlertCircle, Bold, Italic, Link2, List, Send, Trash2, X } from 'lucide-react'
 
 type ChatMessage = { id:string; uid:string; displayName:string; text:string; isImportant?:boolean; createdAt?:{toMillis?:()=>number}|null }
 type TypingStatus = { uid:string; displayName:string; expiresAt:number }
@@ -21,6 +21,7 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
   const [error,setError] = useState('')
   const [lastSeenId,setLastSeenId] = useState(()=>{try{return localStorage.getItem('top2000-community-chat-last-seen')||''}catch{return ''}})
   const bottomRef = useRef<HTMLDivElement>(null)
+  const draftRef = useRef<HTMLTextAreaElement>(null)
   const lastTypingWrite = useRef(0)
   const olderCursor = useRef<QueryDocumentSnapshot<DocumentData>|null>(null)
   const initialPageLoaded = useRef(false)
@@ -118,6 +119,40 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
     }catch(e){setError(e instanceof Error?e.message:'Bericht verzenden is mislukt.')}
     finally{setSending(false)}
   }
+
+  function formatDraft(prefix:string,suffix=prefix){
+    const el=draftRef.current
+    if(!el)return
+    const start=el.selectionStart,end=el.selectionEnd
+    const selected=draft.slice(start,end)
+    const replacement=selected?`${prefix}${selected}${suffix}`:`${prefix}${suffix}`
+    const next=draft.slice(0,start)+replacement+draft.slice(end)
+    updateDraft(next)
+    requestAnimationFrame(()=>{
+      el.focus()
+      const cursorStart=start+prefix.length
+      const cursorEnd=selected?cursorStart+selected.length:cursorStart
+      el.setSelectionRange(cursorStart,cursorEnd)
+    })
+  }
+
+  function renderFormattedText(value:string){
+    const urlPattern=/(https?:\/\/[^\s]+)/g
+    const parts=value.split(urlPattern)
+    return parts.map((part,index)=>{
+      if(/^https?:\/\//i.test(part)){
+        const clean=part.replace(/[),.!?]+$/,'')
+        const trailing=part.slice(clean.length)
+        return <span key={index}><a href={clean} target="_blank" rel="noopener noreferrer">{clean}</a>{trailing}</span>
+      }
+      return part.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).map((token,j)=>{
+        if(token.startsWith('**')&&token.endsWith('**'))return <strong key={`${index}-${j}`}>{token.slice(2,-2)}</strong>
+        if(token.startsWith('*')&&token.endsWith('*'))return <em key={`${index}-${j}`}>{token.slice(1,-1)}</em>
+        return <span key={`${index}-${j}`}>{token}</span>
+      })
+    })
+  }
+
   function updateDraft(value:string){
     setDraft(value)
     if(!db)return
@@ -140,11 +175,18 @@ export default function CommunityChat({ db, uid, displayName, isAdmin }: { db:Fi
       <header className="community-chat-header"><div className="community-chat-header-brand"><img src="/top2000-logo.png" alt=""/><span><strong>Top 2000 Café</strong><small>Gezamenlijke communitychat</small></span></div><button className="icon-button" onClick={()=>setOpen(false)} aria-label="Chat sluiten"><X size={18}/></button></header>
       <div className="community-chat-log">{hasMore&&<button className="community-chat-load-older" onClick={()=>void loadOlderMessages()} disabled={loadingOlder}>{loadingOlder?'Oudere berichten laden…':'Laad oudere berichten'}</button>}{loading?<p className="muted">Berichten laden…</p>:messages.length?messages.map(m=><article key={m.id} className={`community-chat-message ${m.uid===uid?'own':''} ${m.isImportant?'is-important':''}`}>
         {photos[m.uid]?<img className="community-chat-avatar" src={photos[m.uid] as string} alt={`Profielfoto van ${m.displayName}`}/>:<span className="community-chat-avatar community-chat-avatar-fallback">{m.displayName.slice(0,1).toUpperCase()}</span>}
-        <div className="community-chat-message-content"><div className="community-chat-message-meta"><strong>{m.displayName}</strong><small>{m.createdAt?.toMillis?new Date(m.createdAt.toMillis()).toLocaleString('nl-NL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Zojuist'}</small>{isAdmin&&<button className="text-action danger-text-action" title="Verwijder bericht" onClick={()=>void deleteDoc(doc(db!,'communityChatMessages',m.id)).catch(e=>setError(e.message))}><Trash2 size={12}/></button>}</div>{m.isImportant&&<span className="community-chat-important-label"><AlertCircle size={11}/> BELANGRIJKE MEDEDELING</span>}<p>{m.text}</p></div>
+        <div className="community-chat-message-content"><div className="community-chat-message-meta"><strong>{m.displayName}</strong><small>{m.createdAt?.toMillis?new Date(m.createdAt.toMillis()).toLocaleString('nl-NL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Zojuist'}</small>{isAdmin&&<button className="text-action danger-text-action" title="Verwijder bericht" onClick={()=>void deleteDoc(doc(db!,'communityChatMessages',m.id)).catch(e=>setError(e.message))}><Trash2 size={12}/></button>}</div>{m.isImportant&&<span className="community-chat-important-label"><AlertCircle size={11}/> BELANGRIJKE MEDEDELING</span>}<p>{renderFormattedText(m.text)}</p></div>
       </article>):<div className="chart-empty">Welkom in het Top 2000 Café. Plaats het eerste bericht!</div>}<div ref={bottomRef}/></div>
       <div className="community-chat-typing">{typing.map(x=>x.displayName).join(', ')}{typing.length===1?' typt…':typing.length>1?' typen…':''}</div>
       {isAdmin&&<label className="community-chat-important-toggle"><input type="checkbox" checked={importantDraft} onChange={e=>setImportantDraft(e.target.checked)}/><span className={importantDraft?'active':''}/><strong>Belangrijke mededeling</strong></label>}
-      <form className="community-chat-compose" onSubmit={e=>{e.preventDefault();void sendMessage()}}><input value={draft} onChange={e=>updateDraft(e.target.value)} maxLength={500} placeholder="Schrijf een bericht…" aria-label="Chatbericht"/><button className="buy-button" disabled={!draft.trim()||sending} aria-label="Bericht versturen">{sending?'…':<Send size={16}/>}</button></form>
+      <div className="community-chat-format-toolbar" aria-label="Tekstopmaak">
+        <button type="button" title="Vet" aria-label="Vet" onClick={()=>formatDraft('**')}><Bold size={15}/></button>
+        <button type="button" title="Cursief" aria-label="Cursief" onClick={()=>formatDraft('*')}><Italic size={15}/></button>
+        <button type="button" title="Link" aria-label="Link" onClick={()=>formatDraft('https://','') }><Link2 size={15}/></button>
+        <button type="button" title="Opsomming" aria-label="Opsomming" onClick={()=>formatDraft('• ','')}><List size={15}/></button>
+        <small>Opmaak: **vet**, *cursief*, links en nieuwe regels</small>
+      </div>
+      <form className="community-chat-compose" onSubmit={e=>{e.preventDefault();void sendMessage()}}><textarea ref={draftRef} value={draft} onChange={e=>updateDraft(e.target.value)} maxLength={500} rows={2} placeholder="Schrijf een bericht…" aria-label="Chatbericht"/><button className="buy-button" disabled={!draft.trim()||sending} aria-label="Bericht versturen">{sending?'…':<Send size={16}/>}</button></form>
       <footer className="community-chat-footer">Iedereen in het spel kan dit gesprek lezen.</footer>
       {error&&<div className="notice error import-notice">{error}</div>}
     </section>}
