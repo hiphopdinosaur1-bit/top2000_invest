@@ -1936,3 +1936,12 @@ button:disabled {
 .edition-preflight-item:has(.preflight-indicator.blocker) em{color:#ff8585}.edition-preflight-item:has(.preflight-indicator.warning) em{color:#e8c17f}
 .edition-preflight-safe{margin:12px 0 0;padding:10px 12px;border-left:3px solid #78c89d;background:rgba(112,202,153,.07);font-size:10px;line-height:1.55;color:#bce8cd}
 @media(max-width:650px){.edition-preflight{padding:13px}.edition-preflight-heading{flex-direction:column}.edition-preflight-heading>button{width:100%}.edition-preflight-summary small{width:100%;margin-left:0}.edition-preflight-item{grid-template-columns:22px minmax(0,1fr)}.edition-preflight-item em{grid-column:2}.edition-preflight-item small{font-size:9px}}
+
+/* v21.7.40 — actionable annual rollover checks */
+.saved-matching-tools{display:grid;gap:12px;padding:14px;margin:14px 0;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.025)}
+.saved-matching-tools>div:first-child{display:grid;gap:4px}.saved-matching-tools>div:first-child>strong{font-size:12px}.saved-matching-tools .muted{margin:0;font-size:11px}
+.preflight-action{justify-self:start;margin-top:5px;padding:5px 9px;border:1px solid rgba(229,61,70,.45);border-radius:8px;background:rgba(229,61,70,.09);color:var(--text);font-size:10px;font-weight:700;cursor:pointer}
+.preflight-action:hover{background:rgba(229,61,70,.17)}
+.rollover-launch{display:grid;gap:8px;margin-top:16px;padding:15px;border:1px solid rgba(75,190,130,.35);border-radius:13px;background:rgba(75,190,130,.07)}
+.rollover-launch>strong{font-size:13px}.rollover-launch p{margin:0;font-size:11px}.rollover-launch-button{width:100%;justify-content:center;min-height:44px}
+@media(max-width:650px){.saved-matching-tools{padding:11px}.preflight-action{white-space:normal;text-align:left}.rollover-launch{padding:12px}}
