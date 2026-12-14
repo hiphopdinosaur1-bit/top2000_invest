@@ -1437,9 +1437,13 @@ export default function App() {
 
   function updateImportMatch(rank:number, value:string) {
     setImportedTracks(current => current.map(track => {
-      if (track.rank !== rank) return track
-      const matchRank = value ? Number(value) : null
-      const old = marketTracks.find(t=>t.rank===matchRank); const currentYear = editionYearFromLabel(activeEdition, '2025'); const newYear = editionYearFromLabel(importName, String(Number(currentYear)+1)); return { ...track, matchRank, previousRank: matchRank, rankHistory:{...(old?.rankHistory ?? track.rankHistory),[currentYear]:matchRank,[newYear]:track.rank}, matchStatus: matchRank ? 'manual' : 'new' }
+      if (track.rank !== rank || value === '__unreviewed') return track
+      const parsedRank = value === '' ? null : Number(value)
+      const matchRank = parsedRank !== null && Number.isInteger(parsedRank) && parsedRank >= 1 && parsedRank <= 2000 ? parsedRank : null
+      const old = matchRank === null ? undefined : marketTracks.find(t=>t.rank===matchRank)
+      const currentYear = editionYearFromLabel(activeEdition, '2025')
+      const newYear = editionYearFromLabel(importName, String(Number(currentYear)+1))
+      return { ...track, matchRank, previousRank: matchRank, rankHistory:{...(old?.rankHistory ?? track.rankHistory),[currentYear]:matchRank,[newYear]:track.rank}, matchStatus: matchRank !== null ? 'manual' : 'new' }
     }))
   }
 
@@ -1469,20 +1473,34 @@ export default function App() {
     if (!db || !savedEditionId || importedTracks.length!==2000) return
     if (importedTracks.some(track=>track.matchStatus==='ambiguous')) { setImportError('Er staan nog onzekere koppelingen open. Kies per regel een oude notering of expliciet “Nieuw / geen match”.'); return }
     const matchedRanks = importedTracks.map(track=>track.matchRank).filter((rank):rank is number=>rank!==null)
+    if (matchedRanks.some(rank=>!Number.isInteger(rank) || rank<1 || rank>2000)) { setImportError('Er staat een ongeldige oude notering in de selectie. Controleer de koppelingen opnieuw.'); return }
     if (new Set(matchedRanks).size!==matchedRanks.length) { setImportError('Een oude notering is dubbel gekoppeld. Los dit eerst op.'); return }
-    setImportBusy(true); setImportError(''); setImportProgress('Koppelingen opslaan…')
+    setImportBusy(true); setImportError(''); setImportProgress('Koppelingen voorbereiden…')
     try {
-      const batch = writeBatch(db)
+      // Write the 20 chunks separately. A single atomic batch made every correction
+      // disappear when any one write was rejected; individual writes give a precise
+      // failure point and allow a safe retry without losing the editor state.
       for (let offset=0; offset<importedTracks.length; offset+=100) {
-        const items = importedTracks.slice(offset,offset+100).map(track=>({ rank:track.rank, title:track.title, artist:track.artist, year:track.year, previousRank:track.matchRank, previousPrice:track.matchRank ? 2001-track.matchRank : null, rankHistory:track.rankHistory, matchStatus:track.matchRank ? (track.matchStatus==='exact'?'exact':'manual') : 'new' }))
-        batch.set(doc(db,'editions',savedEditionId,'trackChunks',String(Math.floor(offset/100)).padStart(2,'0')),{items,count:items.length})
+        const chunkNumber = Math.floor(offset/100)
+        const items = importedTracks.slice(offset,offset+100).map(track=>({ rank:track.rank, title:track.title, artist:track.artist, year:track.year, previousRank:track.matchRank, previousPrice:track.matchRank !== null ? 2001-track.matchRank : null, rankHistory:track.rankHistory, matchStatus:track.matchRank !== null ? (track.matchStatus==='exact'?'exact':'manual') : 'new' }))
+        setImportProgress(`Koppelingen opslaan… ${Math.min(offset+100,2000).toLocaleString('nl-NL')} / 2.000`)
+        await setDoc(doc(db,'editions',savedEditionId,'trackChunks',String(chunkNumber).padStart(2,'0')),{items,count:items.length})
       }
-      batch.set(doc(db,'editions',savedEditionId),{matchedCount:matchedRanks.length,unmatchedCount:2000-matchedRanks.length,matchingReviewedAt:Date.now(),matchingReviewedBy:user?.uid},{merge:true})
-      await batch.commit()
+      setImportProgress('Opslag controleren…')
+      const savedChunks = await getDocs(collection(db,'editions',savedEditionId,'trackChunks'))
+      const savedRows = savedChunks.docs.flatMap(chunk => Array.isArray(chunk.data().items) ? chunk.data().items as Array<Record<string,unknown>> : [])
+      const persistedMatches = savedRows.filter(row=>Number.isInteger(Number(row.previousRank)) && Number(row.previousRank)>=1 && Number(row.previousRank)<=2000).length
+      const persistedNew = savedRows.filter(row=>row.matchStatus==='new' || row.matchStatus==='unmatched').length
+      if (savedRows.length!==2000 || persistedMatches!==matchedRanks.length || persistedNew!==2000-matchedRanks.length) {
+        throw new Error(`De controle na opslag klopt niet: ${savedRows.length} nummers, ${persistedMatches} koppelingen en ${persistedNew} nieuwe nummers teruggelezen. Je bewerkingen blijven open; probeer opnieuw.`)
+      }
+      await setDoc(doc(db,'editions',savedEditionId),{matchedCount:matchedRanks.length,unmatchedCount:2000-matchedRanks.length,matchingReviewedAt:Date.now(),matchingReviewedBy:user?.uid},{merge:true})
       setEditingSavedMatches(false); setImportedTracks([]); setImportProgress('')
-      setNotice('Koppelingen opgeslagen. Voer de volledige veiligheidscontrole opnieuw uit.')
+      setNotice(`${matchedRanks.length.toLocaleString('nl-NL')} koppelingen gecontroleerd opgeslagen. Voer de volledige veiligheidscontrole opnieuw uit.`)
       await runEditionPreflight(true)
-    } catch (error) { setImportError(`Koppelingen konden niet worden opgeslagen: ${errorMessage(error)}`) }
+    } catch (error) {
+      setImportError(`Koppelingen niet volledig opgeslagen: ${errorMessage(error)}. De bewerkingslijst is behouden; je kunt na herstel opnieuw opslaan.`)
+    }
     finally { setImportBusy(false); setImportProgress('') }
   }
 
