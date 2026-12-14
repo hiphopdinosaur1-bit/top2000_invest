@@ -1887,7 +1887,8 @@ export default function App() {
       const portfoliosSnap=await getDocs(collection(db,'portfolios'))
       const portfolioDocs=portfoliosSnap.docs
       const archivedEditionId=`${activeEditionId || activeEdition.toLocaleLowerCase('nl-NL').replace(/[^a-z0-9_-]+/g,'-').replace(/^-|-$/g,'')}-archive-v3`
-      const existingArchives=await Promise.all(portfolioDocs.map(p=>getDoc(doc(db,'portfolioHistory',p.id,'editions',archivedEditionId))))
+      const firestore = db
+      const existingArchives=await Promise.all(portfolioDocs.map(p=>getDoc(doc(firestore,'portfolioHistory',p.id,'editions',archivedEditionId))))
       if (existingArchives.some(s=>s.exists())) throw new Error('Er bestaat al een archief voor deze overgang. Er zijn geen gegevens gewijzigd; controleer de archieven voordat je opnieuw probeert.')
       const oldGameSnap=await getDoc(doc(db,'settings','game'))
       const systemBackup={gameExists:oldGameSnap.exists(),gameSettings:oldGameSnap.exists()?oldGameSnap.data():null,editionExists:editionSnap.exists(),editionData:editionSnap.data()}
@@ -1895,8 +1896,8 @@ export default function App() {
       await setDoc(doc(db,'rolloverOperations',operationId,'systemBackups','system'),systemBackup)
       // Save every full portfolio document before touching any live portfolio.
       for (let offset=0;offset<portfolioDocs.length;offset+=350) {
-        const batch=writeBatch(db)
-        portfolioDocs.slice(offset,offset+350).forEach(p=>batch.set(doc(db,'rolloverOperations',operationId,'portfolioBackups',p.id),{portfolio:p.data(),capturedAt:Date.now()}))
+        const batch=writeBatch(firestore)
+        portfolioDocs.slice(offset,offset+350).forEach(p=>batch.set(doc(firestore,'rolloverOperations',operationId,'portfolioBackups',p.id),{portfolio:p.data(),capturedAt:Date.now()}))
         await batch.commit()
       }
       const verifiedBackups=await getDocs(collection(db,'rolloverOperations',operationId,'portfolioBackups'))
