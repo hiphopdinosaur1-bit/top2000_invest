@@ -134,14 +134,21 @@ export async function sellTrack(uid: string, holding: Holding): Promise<number> 
     const candidates = history.docs
       .filter((d) => {
         const record = d.data()
+        const historicalRanks = Object.values(current.rankHistory ?? {}).filter((rank): rank is number => Number.isInteger(rank))
+        const sameDisplayIdentity = record.title === current.title && record.artist === current.artist
+        const sameHistoricalRank = Number.isInteger(record.rank) && historicalRanks.includes(Number(record.rank))
         return record.type === 'buy'
-          && record.title === current.title
-          && record.artist === current.artist
+          && (sameDisplayIdentity || sameHistoricalRank)
           && Number.isInteger(record.at)
           && Number(record.at) <= boughtAt
           && Number(record.amount) === recordedPaidAmount
       })
-      .sort((a, b) => Number(b.data().at) - Number(a.data().at))
+      // Prefer the exact original timestamp; the title/artist may have changed at rollover.
+      .sort((a, b) => {
+        const aAt = Number(a.data().at), bAt = Number(b.data().at)
+        const aExact = aAt === boughtAt ? 1 : 0, bExact = bAt === boughtAt ? 1 : 0
+        return bExact - aExact || bAt - aAt
+      })
     if (!candidates.length) {
       throw new Error('De oorspronkelijke aankoop kon niet in de transacties worden teruggevonden. Verkoop is geblokkeerd om een onjuist puntenbedrag te voorkomen. Laat de beheerder deze positie controleren.')
     }
@@ -154,7 +161,6 @@ export async function sellTrack(uid: string, holding: Holding): Promise<number> 
   if (!purchaseTransactionId || !purchaseRecord
     || purchaseRecord.playerId !== uid
     || purchaseRecord.type !== 'buy'
-    || (!current.purchaseTransactionId && (purchaseRecord.title !== current.title || purchaseRecord.artist !== current.artist))
     || !Number.isInteger(purchaseRecord.amount)
     || Number(purchaseRecord.amount) < 0
     || !Number.isInteger(current.originalPurchasePrice)

@@ -123,9 +123,12 @@ service cloud.firestore {
       let ledgerPath = /databases/$(database)/documents/transactions/$(sale.transactionId);
       let purchaseLedgerPath = /databases/$(database)/documents/transactions/$(sale.purchaseTransactionId);
       let purchaseLedger = get(purchaseLedgerPath).data;
+      // Legacy positions may have been renamed/re-credited during an edition rollover.
+      // Their immutable purchase proof is the transaction ID, owner, type, amount and time;
+      // mutable display metadata (title/artist) must not invalidate an otherwise valid sale.
       let holdingPurchaseIdMatches = ('purchaseTransactionId' in oldHolding)
-        ? oldHolding.purchaseTransactionId == sale.purchaseTransactionId && purchaseLedger.at == oldHolding.boughtAt && oldHolding.originalPurchasePrice == purchaseLedger.amount
-        : oldHolding.originalPurchasePrice is int && purchaseLedger.amount == oldHolding.originalPurchasePrice && purchaseLedger.title == oldHolding.title && purchaseLedger.artist == oldHolding.artist && purchaseLedger.at <= oldHolding.boughtAt;
+        ? oldHolding.purchaseTransactionId == sale.purchaseTransactionId && purchaseLedger.at == oldHolding.boughtAt
+        : oldHolding.originalPurchasePrice is int && purchaseLedger.at <= oldHolding.boughtAt;
       return oldHoldings is map && newHoldings is map && sale is map
         && sale.keys().hasOnly(['transactionId', 'purchaseTransactionId', 'rankKey', 'rank', 'price', 'originalPrice', 'payoutRate', 'at'])
         && sale.keys().hasAll(['transactionId', 'purchaseTransactionId', 'rankKey', 'rank', 'price', 'originalPrice', 'payoutRate', 'at'])
@@ -135,6 +138,7 @@ service cloud.firestore {
         && sale.at is int && sale.at > 0
         && rankKey is string && rankKey.size() >= 1 && rankKey.size() <= 128 && sale.rank is int && sale.rank >= 1 && sale.rank <= 2000
         && sale.price is int && sale.price >= 0 && sale.originalPrice is int && sale.originalPrice == purchaseLedger.amount
+        && oldHolding.originalPurchasePrice is int && oldHolding.originalPurchasePrice == purchaseLedger.amount
         && sale.payoutRate is number && sale.payoutRate == (('droppedFromEdition' in oldHolding) ? 0 : ((request.time.month() == 12 || request.time.month() == 1) ? 1 : 0.9))
         && exists(purchaseLedgerPath)
         && purchaseLedger.playerId == request.auth.uid

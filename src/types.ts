@@ -31,7 +31,7 @@ export type Portfolio = {
   createdAt?: unknown
   updatedAt?: unknown
   lastPurchase?: { transactionId?: string; rankKey: string; rank: number; price: number; basePrice?: number; purchasePercent?: number; at: number }
-  lastSale?: { transactionId?: string; purchaseTransactionId?: string; rankKey: string; rank: number; price: number; originalPrice?: number; at: number }
+  lastSale?: { transactionId?: string; purchaseTransactionId?: string; rankKey: string; rank: number; price: number; originalPrice?: number; payoutRate?: number; at: number }
   lastRevaluation?: { editionId: string; at: number; totalBefore: number; totalAfter: number }
 }
 
