@@ -1945,3 +1945,5 @@ button:disabled {
 .rollover-launch{display:grid;gap:8px;margin-top:16px;padding:15px;border:1px solid rgba(75,190,130,.35);border-radius:13px;background:rgba(75,190,130,.07)}
 .rollover-launch>strong{font-size:13px}.rollover-launch p{margin:0;font-size:11px}.rollover-launch-button{width:100%;justify-content:center;min-height:44px}
 @media(max-width:650px){.saved-matching-tools{padding:11px}.preflight-action{white-space:normal;text-align:left}.rollover-launch{padding:12px}}
+
+.rollover-recovery-panel{border:1px solid rgba(232,83,83,.38);background:rgba(160,35,42,.08);margin:14px 0;padding:18px;border-radius:14px}.rollover-recovery-panel h3{margin:7px 0}.rollover-recovery-panel .danger-button{margin-top:8px}

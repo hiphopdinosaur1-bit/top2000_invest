@@ -390,6 +390,13 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.at == request.resource.data.at));
       allow update, delete: if isAdmin();
     }
+    // Privileged, versioned snapshots used only by the admin year-transition safety workflow.
+    match /rolloverOperations/{operationId} {
+      allow read, create, update, delete: if isAdmin();
+      match /{backupCollection}/{backupId} {
+        allow read, create, update, delete: if isAdmin();
+      }
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }
