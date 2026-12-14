@@ -17,7 +17,9 @@ type Props = {
   db: Firestore | null
   playerId: string
   activeEdition: string
+  targetYear: string
   tracks: Track[]
+  referenceReady: boolean
   submissionsOpen: boolean
 }
 
@@ -30,13 +32,7 @@ const normalizeSongPart = (value: string) => value
   .trim()
   .replace(/\s+/g, ' ')
 
-function getNextEditionYear(label: string): string {
-  const years = [...label.matchAll(/20\d{2}/g)].map(match => Number(match[0]))
-  return String((years.at(-1) || new Date().getFullYear()) + 1)
-}
-
-export default function WildcardPanel({ db, playerId, activeEdition, tracks, submissionsOpen }: Props) {
-  const targetYear = useMemo(() => getNextEditionYear(activeEdition), [activeEdition])
+export default function WildcardPanel({ db, playerId, activeEdition, targetYear, tracks, referenceReady, submissionsOpen }: Props) {
   const wildcardRef = useMemo(() => db && playerId ? doc(db, 'players', playerId, 'wildcards', targetYear) : null, [db, playerId, targetYear])
   const [existing, setExisting] = useState<WildcardRecord | null>(null)
   const [title, setTitle] = useState('')
@@ -124,7 +120,7 @@ export default function WildcardPanel({ db, playerId, activeEdition, tracks, sub
     }
   }
 
-  const locked = !submissionsOpen
+  const locked = !submissionsOpen || !referenceReady
 
   return (
     <section className="panel wildcard-panel">
@@ -134,7 +130,7 @@ export default function WildcardPanel({ db, playerId, activeEdition, tracks, sub
           <h2>Welke plaat komt erin?</h2>
           <p className="muted">Voorspel één nummer dat volgens jou in de Top 2000 van {targetYear} terechtkomt, maar nog niet in de lijst van {activeEdition.replace(/^Top 2000\s*[–-]?\s*/i, '')} staat.</p>
         </div>
-        <span className={locked ? 'neutral-tag wildcard-status-closed' : 'neutral-tag'}>{locked ? <><Lock size={13}/> GESLOTEN</> : 'INZENDING OPEN'}</span>
+        <span className={locked ? 'neutral-tag wildcard-status-closed' : 'neutral-tag'}>{!referenceReady ? 'LIJST LADEN…' : locked ? <><Lock size={13}/> GESLOTEN</> : 'INZENDING OPEN'}</span>
       </div>
 
       <div className="wildcard-rules">
@@ -152,7 +148,7 @@ export default function WildcardPanel({ db, playerId, activeEdition, tracks, sub
       )}
 
       {locked ? (
-        <div className="notice import-notice"><Lock size={15}/> De inzendingen voor {targetYear} zijn gesloten. {existing ? 'Je opgeslagen wildcard blijft zichtbaar, maar kan niet meer worden gewijzigd.' : 'Je hebt voor deze editie geen wildcard ingestuurd.'}</div>
+        <div className="notice import-notice">{!referenceReady ? 'De lijst van ' + activeEdition.replace(/^Top 2000\s*[–-]?\s*/i, '') + ' wordt nog ingeladen. Je kunt je wildcard zo meteen insturen.' : <><Lock size={15}/> De inzendingen voor {targetYear} zijn gesloten. {existing ? 'Je opgeslagen wildcard blijft zichtbaar, maar kan niet meer worden gewijzigd.' : 'Je hebt voor deze editie geen wildcard ingestuurd.'}</>}</div>
       ) : (
         <form className="wildcard-form" onSubmit={saveWildcard}>
           <div className="wildcard-form-grid">
