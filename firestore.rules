@@ -386,7 +386,7 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.originalPrice == request.resource.data.originalPrice
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.purchaseTransactionId == request.resource.data.purchaseTransactionId
           && request.resource.data.purchaseTransactionId is string
-          && request.resource.data.payoutRate == 0.9
+          && request.resource.data.payoutRate == (getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.price == 0 ? 0 : ((request.time.month() == 12 || request.time.month() == 1) ? 1 : 0.9))
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.at == request.resource.data.at));
       allow update, delete: if isAdmin();
     }
