@@ -1947,3 +1947,14 @@ button:disabled {
 @media(max-width:650px){.saved-matching-tools{padding:11px}.preflight-action{white-space:normal;text-align:left}.rollover-launch{padding:12px}}
 
 .rollover-recovery-panel{border:1px solid rgba(232,83,83,.38);background:rgba(160,35,42,.08);margin:14px 0;padding:18px;border-radius:14px}.rollover-recovery-panel h3{margin:7px 0}.rollover-recovery-panel .danger-button{margin-top:8px}
+
+/* v21.7.48 — historical badge collection */
+.badge-history-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0 14px}
+.badge-history-summary>div{display:flex;flex-direction:column;gap:5px;padding:13px 15px;border:1px solid rgba(255,255,255,.09);border-radius:11px;background:rgba(255,255,255,.025);min-width:0}
+.badge-history-summary small{font-size:8px;letter-spacing:1px;font-weight:800;color:#9c97a2}
+.badge-history-summary strong{font:700 21px 'Space Grotesk',sans-serif;color:#f2edf3;font-variant-numeric:tabular-nums}
+.badge-history-summary span{font-size:9px;color:#96909c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge-edition-tabs{display:flex;gap:7px;overflow-x:auto;padding:2px 1px 9px;margin:0 0 12px;scrollbar-width:thin}
+.badge-edition-tabs button{flex:0 0 auto;padding:8px 11px;border:1px solid rgba(255,255,255,.11);border-radius:9px;background:rgba(255,255,255,.025);color:#aaa4b0;font-size:10px;font-weight:700;white-space:nowrap;cursor:pointer}
+.badge-edition-tabs button.active{border-color:rgba(227,24,32,.55);background:rgba(227,24,32,.13);color:#ff858a}
+@media(max-width:600px){.badge-history-summary{grid-template-columns:1fr 1fr}.badge-history-summary>div:last-child{grid-column:1/-1}.badge-history-summary strong{font-size:18px}.badge-edition-tabs button{font-size:9px;padding:8px 9px}}

@@ -82,7 +82,7 @@ service cloud.firestore {
         && purchase.keys().hasOnly(['transactionId', 'rankKey', 'rank', 'price', 'basePrice', 'purchasePercent', 'at'])
         && purchase.keys().hasAll(['transactionId', 'rankKey', 'rank', 'price', 'basePrice', 'purchasePercent', 'at'])
         && purchase.transactionId is string && purchase.transactionId.size() >= 10 && purchase.transactionId.size() <= 128
-        && purchase.transactionId != resource.data.get('lastPurchase', {}).get('transactionId', '')
+        && (resource.data.get('lastPurchase', null) == null || resource.data.lastPurchase.get('transactionId', '') != purchase.transactionId)
         && purchase.at is int && purchase.at > 0
         && rankKey is string && purchase.rank is int && purchase.rank >= 1 && purchase.rank <= 2000
         && validPurchasePercent(percent) && purchase.purchasePercent is int && purchase.purchasePercent == percent
@@ -133,7 +133,7 @@ service cloud.firestore {
         && sale.keys().hasOnly(['transactionId', 'purchaseTransactionId', 'rankKey', 'rank', 'price', 'originalPrice', 'payoutRate', 'at'])
         && sale.keys().hasAll(['transactionId', 'purchaseTransactionId', 'rankKey', 'rank', 'price', 'originalPrice', 'payoutRate', 'at'])
         && sale.transactionId is string && sale.transactionId.size() >= 10 && sale.transactionId.size() <= 128
-        && sale.transactionId != resource.data.get('lastSale', {}).get('transactionId', '')
+        && (resource.data.get('lastSale', null) == null || resource.data.lastSale.get('transactionId', '') != sale.transactionId)
         && sale.purchaseTransactionId is string && sale.purchaseTransactionId.size() >= 10 && sale.purchaseTransactionId.size() <= 128
         && sale.at is int && sale.at > 0
         && rankKey is string && rankKey.size() >= 1 && rankKey.size() <= 128 && sale.rank is int && sale.rank >= 1 && sale.rank <= 2000
@@ -213,7 +213,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoData', 'updatedAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 24
-        && (!('photoData' in request.resource.data) || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000)));
+        && (!('photoData' in request.resource.data) || (request.resource.data.photoData == null || (request.resource.data.photoData is string && request.resource.data.photoData.size() <= 120000))));
       allow delete: if isAdmin();
       match /wildcards/{yearId} {
         allow read: if isOwner(uid) || isAdmin();
@@ -377,7 +377,8 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['playerId', 'type', 'rank', 'title', 'artist', 'amount', 'at'])
           && !('purchaseTransactionId' in request.resource.data)
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastPurchase.transactionId == transactionId
-          && get(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.get('lastPurchase', {}).get('transactionId', '') != transactionId
+          && (get(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.get('lastPurchase', null) == null
+            || get(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastPurchase.get('transactionId', '') != transactionId)
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastPurchase.rank == request.resource.data.rank
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastPurchase.price == request.resource.data.amount
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastPurchase.at == request.resource.data.at)
@@ -385,7 +386,8 @@ service cloud.firestore {
           && request.resource.data.keys().hasAll(['playerId', 'type', 'rank', 'title', 'artist', 'amount', 'originalPrice', 'payoutRate', 'purchaseTransactionId', 'at'])
           && request.resource.data.keys().hasOnly(['playerId', 'type', 'rank', 'title', 'artist', 'amount', 'originalPrice', 'payoutRate', 'purchaseTransactionId', 'at'])
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.transactionId == transactionId
-          && get(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.get('lastSale', {}).get('transactionId', '') != transactionId
+          && (get(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.get('lastSale', null) == null
+            || get(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.get('transactionId', '') != transactionId)
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.rank == request.resource.data.rank
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.price == request.resource.data.amount
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.originalPrice == request.resource.data.originalPrice

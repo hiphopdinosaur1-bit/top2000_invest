@@ -23,7 +23,7 @@ const questionAdmin = await readText('../src/components/QuestionBankAdmin.tsx')
 const guide = await readText('../src/components/GuideModal.tsx')
 const vercel = await readJson('../vercel.json')
 
-assert.equal(pkg.version, '21.7.47')
+assert.equal(pkg.version, '21.7.48')
 assert.equal(historical.years.length, 27)
 assert.ok(historical.rows.length >= 4000)
 assert.ok(historical.rows.every(row => Array.isArray(row[3]) && row[3].length === historical.years.length))
@@ -39,6 +39,9 @@ assert.ok(!existsSync(new URL('../scripts/run-music-trends-cron.mjs', import.met
 
 assert.ok(app.includes('WildcardInboxAdmin') && app.includes("adminSection==='wildcards'"))
 assert.ok(app.includes('portfolioHistory') && app.includes('Nieuwe editie starten · posities behouden'))
+assert.ok(app.includes('badgeEditionResults') && app.includes('allTimeBadgeResults') && app.includes('badge-history-summary'))
+assert.ok(app.includes("orderBy('at', 'desc')") && !app.includes('limit(100)'))
+assert.ok(rules.includes("data.get('lastSale', null) == null"))
 assert.ok(app.includes('cash:p.cash,holdings:nextHoldings'))
 assert.ok(app.includes('nextEditionByPreviousRank') && app.includes('droppedFromEdition'))
 assert.ok(app.includes('oldHolding.droppedFromEdition?nextEditionByIdentity.get(identity)'))
