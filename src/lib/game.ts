@@ -214,6 +214,7 @@ export async function sellTrack(uid: string, holding: Holding): Promise<number> 
         rank: latest.rank,
         price: payout,
         originalPrice,
+        payoutRate: latest.droppedFromEdition ? 0 : feeFree ? 1 : 0.9,
         at,
       },
       updatedAt: serverTimestamp(),

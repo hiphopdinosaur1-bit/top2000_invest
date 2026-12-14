@@ -1,4 +1,4 @@
-# Firebase-uitrol voor Ultra Failsafe jaarovergang (v21.7.45)
+# Firebase-uitrol voor Ultra Failsafe jaarovergang (v21.7.46)
 
 De nieuwe jaarovergang maakt gebruik van een afgeschermde Firestore-collectie `rolloverOperations` voor back-ups en herstelregistraties. Publiceer daarom eerst de meegeleverde `firestore.rules`.
 

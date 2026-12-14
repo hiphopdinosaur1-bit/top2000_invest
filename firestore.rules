@@ -127,14 +127,15 @@ service cloud.firestore {
         ? oldHolding.purchaseTransactionId == sale.purchaseTransactionId && purchaseLedger.at == oldHolding.boughtAt && oldHolding.originalPurchasePrice == purchaseLedger.amount
         : oldHolding.originalPurchasePrice is int && purchaseLedger.amount == oldHolding.originalPurchasePrice && purchaseLedger.title == oldHolding.title && purchaseLedger.artist == oldHolding.artist && purchaseLedger.at <= oldHolding.boughtAt;
       return oldHoldings is map && newHoldings is map && sale is map
-        && sale.keys().hasOnly(['transactionId', 'purchaseTransactionId', 'rankKey', 'rank', 'price', 'originalPrice', 'at'])
-        && sale.keys().hasAll(['transactionId', 'purchaseTransactionId', 'rankKey', 'rank', 'price', 'originalPrice', 'at'])
+        && sale.keys().hasOnly(['transactionId', 'purchaseTransactionId', 'rankKey', 'rank', 'price', 'originalPrice', 'payoutRate', 'at'])
+        && sale.keys().hasAll(['transactionId', 'purchaseTransactionId', 'rankKey', 'rank', 'price', 'originalPrice', 'payoutRate', 'at'])
         && sale.transactionId is string && sale.transactionId.size() >= 10 && sale.transactionId.size() <= 128
         && sale.transactionId != resource.data.get('lastSale', {}).get('transactionId', '')
         && sale.purchaseTransactionId is string && sale.purchaseTransactionId.size() >= 10 && sale.purchaseTransactionId.size() <= 128
         && sale.at is int && sale.at > 0
         && rankKey is string && rankKey.size() >= 1 && rankKey.size() <= 128 && sale.rank is int && sale.rank >= 1 && sale.rank <= 2000
         && sale.price is int && sale.price >= 0 && sale.originalPrice is int && sale.originalPrice == purchaseLedger.amount
+        && sale.payoutRate is number && sale.payoutRate == (('droppedFromEdition' in oldHolding) ? 0 : ((request.time.month() == 12 || request.time.month() == 1) ? 1 : 0.9))
         && exists(purchaseLedgerPath)
         && purchaseLedger.playerId == request.auth.uid
         && purchaseLedger.type == 'buy'
@@ -156,7 +157,7 @@ service cloud.firestore {
         && getAfter(ledgerPath).data.amount == sale.price
         && getAfter(ledgerPath).data.originalPrice == purchaseLedger.amount
         && getAfter(ledgerPath).data.purchaseTransactionId == sale.purchaseTransactionId
-        && getAfter(ledgerPath).data.payoutRate == (('droppedFromEdition' in oldHolding) ? 0 : ((request.time.month() == 12 || request.time.month() == 1) ? 1 : 0.9))
+        && getAfter(ledgerPath).data.payoutRate == sale.payoutRate
         && getAfter(ledgerPath).data.at == sale.at
         && getAfter(ledgerPath).data.title == oldHolding.title
         && getAfter(ledgerPath).data.artist == oldHolding.artist
@@ -385,8 +386,9 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.price == request.resource.data.amount
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.originalPrice == request.resource.data.originalPrice
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.purchaseTransactionId == request.resource.data.purchaseTransactionId
+          && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.payoutRate == request.resource.data.payoutRate
           && request.resource.data.purchaseTransactionId is string
-          && request.resource.data.payoutRate == (getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.price == 0 ? 0 : ((request.time.month() == 12 || request.time.month() == 1) ? 1 : 0.9))
+          && request.resource.data.payoutRate == getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.payoutRate
           && getAfter(/databases/$(database)/documents/portfolios/$(request.auth.uid)).data.lastSale.at == request.resource.data.at));
       allow update, delete: if isAdmin();
     }
