@@ -33,11 +33,13 @@ type GenreMatchCandidate = { recordingId:string; title:string; artist:string; ma
 type EditionPreflightItem = { key:string; label:string; status:'ok'|'warning'|'blocker'; detail:string }
 type EditionPreflightResult = { editionId:string; checkedAt:number; items:EditionPreflightItem[]; portfolioCount:number; carried:number; dropped:number; transactionCount:number; questionDrafts:number; blockers:number; warnings:number }
 const normalize = (value:string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('nl-NL').replace(/&/g,'and').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ')
+// Ignore version notes in parentheses/brackets when comparing titles and artist credits.
+const normalizeTrackMatch = (value:string) => normalize(String(value || '').replace(/\([^)]*\)/g,' ').replace(/\[[^\]]*\]/g,' '))
 const editionYearFromLabel = (label:string, fallback:string) => [...label.matchAll(/20\d{2}/g)].at(-1)?.[0] ?? fallback
 
 // Conservative fuzzy suggestions: these are proposals for the admin, never auto-links.
 const similarity = (a:string, b:string) => {
-  const left = normalize(a), right = normalize(b)
+  const left = normalizeTrackMatch(a), right = normalizeTrackMatch(b)
   if (!left || !right) return 0
   if (left === right) return 1
   const tokensA = new Set(left.split(' ')), tokensB = new Set(right.split(' '))
@@ -1433,16 +1435,16 @@ export default function App() {
       const previousByKey = new Map<string, Track[]>()
       const previousByTitle = new Map<string, Track[]>()
       marketTracks.forEach(t => {
-        const key = `${normalize(t.title)}|${normalize(t.artist)}`
+        const key = `${normalizeTrackMatch(t.title)}|${normalizeTrackMatch(t.artist)}`
         previousByKey.set(key, [...(previousByKey.get(key) ?? []), t])
-        previousByTitle.set(normalize(t.title), [...(previousByTitle.get(normalize(t.title)) ?? []), t])
+        previousByTitle.set(normalizeTrackMatch(t.title), [...(previousByTitle.get(normalizeTrackMatch(t.title)) ?? []), t])
       })
       const parsed: ImportedTrack[] = rows.slice(headerIndex + 1).map((row): ImportedTrack | null => {
         const rank = Number(row[rankIndex]), title = String(row[titleIndex] ?? '').trim(), artist = String(row[artistIndex] ?? '').trim()
         const yearValue = yearIndex >= 0 ? Number(row[yearIndex]) : NaN
         if (!Number.isInteger(rank) || rank < 1 || rank > 2000 || !title || !artist) return null
-        const exact = previousByKey.get(`${normalize(title)}|${normalize(artist)}`) ?? []
-        const titleMatches = previousByTitle.get(normalize(title)) ?? []
+        const exact = previousByKey.get(`${normalizeTrackMatch(title)}|${normalizeTrackMatch(artist)}`) ?? []
+        const titleMatches = previousByTitle.get(normalizeTrackMatch(title)) ?? []
         const matched = exact.length === 1 ? exact[0] : null
         const currentYear = editionYearFromLabel(activeEdition, '2025'); const newYear = editionYearFromLabel(importName, String(Number(currentYear)+1)); const rankHistory = { ...(matched?.rankHistory ?? {}), [currentYear]: matched?.rank ?? null, [newYear]: rank };
         return { rank, title, artist, year: Number.isInteger(yearValue) && yearValue > 1800 ? yearValue : null, previousRank: matched?.rank ?? null, matchRank: matched?.rank ?? null, rankHistory, matchStatus: matched ? 'exact' : (exact.length > 1 || titleMatches.length > 0 ? 'ambiguous' : 'unmatched') }
